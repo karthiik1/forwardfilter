@@ -1,0 +1,253 @@
+"""Offline, deterministic parser for one pasted job forward.
+
+No URLs are visited. A domain match is a string comparison, not authentication.
+Missing eligibility fields remain unknown. Actions are advice, not operations.
+"""
+
+import re
+from email.utils import parseaddr
+from urllib.parse import parse_qsl, urlsplit
+
+# Small, deliberately explicit MVP allowlist, not a company/domain registry.
+_OFFICIAL_DOMAINS = {
+    "tata": ("tata.com",),
+    "tcs": ("tcs.com",),
+    "tata consultancy services": ("tcs.com",),
+    "infosys": ("infosys.com",),
+    "wipro": ("wipro.com",),
+    "accenture": ("accenture.com",),
+    "microsoft": ("microsoft.com",),
+    "google": ("google.com",),
+    "amazon": ("amazon.com", "amazon.jobs"),
+}
+_FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
+              "rediffmail.com"}
+_SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "cutt.ly", "goo.gl"}
+_PROFILE_BATCH = 2027
+_PROFILE_CGPA = 8.75
+_SKILLS = re.compile(
+    r"\b(?:java|spring(?:\s+boot)?|python|ai|artificial intelligence|"
+    r"machine learning|ml)\b", re.IGNORECASE
+)
+_YEAR = r"20\d{2}"
+_YEAR_LIST = rf"{_YEAR}(?:\s*(?:[,/&-]|to|and|or)\s*{_YEAR})*"
+_URL = re.compile(r'https?://[^\s<>"\']+', re.IGNORECASE)
+
+
+def _field(text, labels):
+    match = re.search(
+        rf"(?im)^\s*(?:[-*•]\s*)?(?:{labels})\s*[:=–—-]\s*([^\r\n]+)",
+        text,
+    )
+    return match.group(1).strip().strip("*").strip() if match else None
+
+
+def _company(text):
+    value = _field(text, r"company(?: name)?|employer|organization")
+    if value:
+        return value
+    match = re.search(
+        r"(?i)\b(shortlisted\s+at|selected\s+at)\s+"
+        r"([\w][\w &.-]*?)(?=[,;!\r\n]|\s+(?:with|for|up to)\b|$)", text
+    )
+    if match:
+        return match.group(2).strip(" .")
+    match = re.search(
+        r"(?im)^\s*([\w][\w &.-]*?)\s+(?:is\s+)?hiring\b", text
+    )
+    return match.group(1).strip() if match else None
+
+
+def _role(text):
+    value = _field(text, r"role|job title|position|designation")
+    if value:
+        return value
+    match = re.search(
+        r"(?i)\bhiring\s+(?:for\s+)?(?:an?\s+)?"
+        r"([^\r\n,;]+?)(?=\s+(?:at|for batch)\b|[\r\n,;]|$)", text
+    )
+    return match.group(1).strip() if match else None
+
+
+def _batches(text):
+    value = _field(text, r"(?:eligible\s+)?(?:batch(?:es)?|graduation year|passing year)")
+    if not value:
+        match = re.search(
+            rf"(?i)\b(?:batch(?:es)?\s+({_YEAR_LIST})|"
+            rf"({_YEAR_LIST})\s+(?:batch(?:es)?|pass(?:ed)?\s*out))\b", text
+        )
+        value = next((g for g in match.groups() if g), None) if match else None
+    if not value:
+        return None
+    years = {int(y) for y in re.findall(_YEAR, value)}
+    for start, end in re.findall(rf"({_YEAR})\s*(?:-|to)\s*({_YEAR})", value, re.IGNORECASE):
+        if int(start) <= int(end) <= int(start) + 10:
+            years.update(range(int(start), int(end) + 1))
+    return sorted(years) or None
+
+
+def _cgpa(text):
+    match = re.search(
+        r"(?i)\bCGPA\s*(?:cutoff|minimum|min\.?|at least)?\s*"
+        r"[:=≥>-]?\s*(\d+(?:\.\d+)?)(?![\d.])", text
+    )
+    if not match:
+        match = re.search(r"(?i)\b(\d+(?:\.\d+)?)\s*\+?\s*CGPA\b", text)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return value if 0 <= value <= 10 else None
+
+
+def _sender_domain(sender):
+    if not sender:
+        return None
+    address = parseaddr(sender)[1] if "@" in sender else sender
+    domain = address.rsplit("@", 1)[-1].strip().lower().rstrip(".")
+    return domain or None
+
+
+def _domain_matches(host, root):
+    return host == root or host.endswith("." + root)
+
+
+def _official_match(company, sender):
+    if not sender:
+        return None
+    domains = _OFFICIAL_DOMAINS.get((company or "").casefold())
+    if domains:
+        return any(_domain_matches(sender, root) for root in domains)
+    if any(_domain_matches(sender, root) for root in _FREE_MAIL):
+        return False
+    return None
+
+
+def _apply_link(text):
+    preferred = re.search(
+        r"(?im)^\s*(?:[-*•]\s*)?(?:to apply click here|apply(?:\s+now|\s+here|\s+link)?"
+        r"|application link|registration link)\s*[:–—-]?\s*(https?://[^\s<>\"']+)",
+        text,
+    )
+    if preferred:
+        return preferred.group(1).rstrip(".,;!)]}")
+    # A single unlabelled URL may be the application link; don't guess among many.
+    links = list(dict.fromkeys(url.rstrip(".,;!)]}") for url in _URL.findall(text)))
+    return links[0] if len(links) == 1 else None
+
+
+def _tracking_link(url):
+    if not url:
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        return (
+            any(_domain_matches(host, root) for root in _SHORTENERS)
+            or bool(re.search(r"(?i)(?:^|[.-])(?:track(?:ing)?|click|redirect)(?:[.-]|$)", host))
+            or bool(re.search(r"(?i)/(?:track(?:ing)?|click|redirect)(?:/|$)", parts.path))
+            or any(k.lower().startswith("utm_") or k.lower() in
+                   {"gclid", "fbclid", "tracking_id", "redirect", "redirect_url"}
+                   for k, _ in parse_qsl(parts.query, keep_blank_values=True))
+        )
+    except ValueError:
+        return True
+
+
+def _fee_pressure(text):
+    pressure = re.compile(
+        r"\b(?:pay(?:ment)?|deposit|submit|transfer|mandatory|required)\b"
+        r"[^.!?\n]{0,65}\b(?:fee|charges?|deposit|payment)\b"
+        r"|\b(?:registration|application|processing|training|security|interview)\s+"
+        r"(?:fees?|charges?|deposit)\b[^.!?\n]{0,30}"
+        r"(?:₹|rs\.?\s*\d|inr\s*\d|required|mandatory|payable)", re.IGNORECASE
+    )
+    for sentence in re.split(r"[.!?\n]", text):
+        if re.search(r"(?i)\b(?:no|zero|never|not)\b.{0,30}\b(?:fees?|pay|payment|charges?)\b",
+                     sentence):
+            continue
+        if pressure.search(sentence):
+            return True
+    return False
+
+
+def parse_forward(text: str, sender_domain: str | None = None) -> dict:
+    """Parse one pasted message; optional sender may be an email or domain.
+
+    Fit (0–100): 30 eligible batch, 30 eligible CGPA, 40 any matching skill
+    in the role/body. Unknown criteria earn zero. Ineligibility or a scam
+    veto forces zero. Missing/unverified details require manual verification.
+    Dates are preserved as supplied rather than guessed or expiry-checked.
+    """
+    # Common forward formatting; preserve URLs, including query strings.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"(?m)^\s*(?:>\s*)+", "", text)
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    text = re.sub(r"(?m)^\s*\*([^*\n]+)\*", r"\1", text)
+    company = _company(text)
+    role = _role(text)
+    batch = _batches(text)
+    cgpa = _cgpa(text)
+    location = _field(text, r"(?:job|work)\s+location|location|workplace")
+    deadline = _field(text, r"deadline|last date(?: to apply)?|apply by|closing date")
+    job_id = _field(text, r"job\s*(?:id|code)|requisition\s*(?:id|number)|req\s*id")
+    link = _apply_link(text)
+    sender = _sender_domain(sender_domain)
+    official = _official_match(company, sender)
+
+    flags = []
+    if official is False:
+        flags.append("non_official_sender")
+    if not role and not job_id:
+        flags.append("no_role_or_job_id")
+    if re.search(r"(?im)^\s*(?:dear|hello|hi)\s+(?:candidate|applicant|job seeker|"
+                 r"student|friend|sir/madam)\b", text):
+        flags.append("generic_greeting")
+    if not role and re.search(r"(?i)\b(?:up\s*to\s*)?(?:₹|rs\.?\s*|inr\s*)?"
+                              r"\d+(?:\.\d+)?\s*(?:lpa|lakhs?\s*(?:p\.?a\.?|per annum))\b",
+                              text):
+        flags.append("salary_bait")
+    if re.search(r"(?i)\b(?:complete|update|fill(?:\s+out)?)\s+(?:your\s+)?"
+                 r"(?:full\s+)?profile\b", text):
+        flags.append("profile_completion_pressure")
+    if _fee_pressure(text):
+        flags.append("fee_pressure")
+    if _tracking_link(link):
+        flags.append("tracking_apply_link")
+
+    batch_ok = None if batch is None else _PROFILE_BATCH in batch
+    cgpa_ok = None if cgpa is None else _PROFILE_CGPA >= cgpa
+    eligibility = ("INELIGIBLE" if False in (batch_ok, cgpa_ok) else
+                   "ELIGIBLE" if batch_ok is True and cgpa_ok is True else "UNKNOWN")
+    # Don't count skill words embedded in links, addresses, or the company name.
+    skill_text = _URL.sub("", text)
+    skill_text = re.sub(r"\S+@\S+", "", skill_text)
+    skill_match = bool(_SKILLS.search(skill_text))
+    score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
+    veto = (eligibility == "INELIGIBLE" or "fee_pressure" in flags or len(flags) >= 4
+            or ("non_official_sender" in flags and "profile_completion_pressure" in flags))
+    if veto:
+        score = 0
+        action = "DO_NOT_APPLY"
+    elif (flags or official is not True or eligibility != "ELIGIBLE"
+          or not all((company, role, link)) or not skill_match):
+        action = "VERIFY_FIRST"
+    else:
+        action = "CONSIDER_APPLY"
+
+    return {
+        "company": company,
+        "company_claimed": "TATA (entity unspecified)" if (company or "").casefold() == "tata" else company,
+        "role": role,
+        "batch": batch,
+        "cgpa_cutoff": cgpa,
+        "location": location,
+        "deadline": deadline,
+        "apply_link": link,
+        "job_id": job_id,
+        "sender_domain": sender,
+        "official_domain_match": official,
+        "scam_flags": flags,
+        "eligibility": eligibility,
+        "fit_score": score,
+        "action": action,
+    }

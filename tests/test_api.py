@@ -155,12 +155,12 @@ async def test_preview_limits(client, monkeypatch, status, expected):
 
     class Response:
         content_type = "text/html"
-        headers = {}
 
         async def __aenter__(self):
             if status == 408:
                 raise TimeoutError
             self.status = status
+            self.headers = {}
             self.content = self
             return self
 

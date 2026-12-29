@@ -147,6 +147,20 @@ el('scam').onclick = () => {
   invalidate()
   el('exampleLabel').textContent = 'Sample only · Suspicious TATA claim, reconstructed with a fictional link.'
 }
+function showWarnings(job) {
+  el('facts').textContent = [job.company,job.role,job.location].filter(Boolean).join(' · ') +
+      '\nDeadline: '+(job.deadline || 'Unknown')+'\nLink: '+(job.apply_link || 'Missing') +
+      '\nWarning signs: ' + job.scam_flags.length
+  el('flags').replaceChildren()
+  for (const flag of job.scam_flags) {
+    const item = document.createElement('li')
+    item.textContent = label(flag)
+    if (flag === 'payment_request' && job.payment_amount) {
+      item.textContent += ' (' + job.payment_amount + ')'
+    }
+    el('flags').append(item)
+  }
+}
 el('entry').onsubmit = async event => {
   event.preventDefault()
   invalidate()
@@ -162,14 +176,7 @@ el('entry').onsubmit = async event => {
     el('score').firstChild.nodeValue = job.fit_score
     el('ring').style.setProperty('--fill',job.fit_score+'%')
     el('action').textContent = job.action.replaceAll('_',' ')
-    el('facts').textContent = [job.company,job.role,job.location].filter(Boolean).join(' · ') +
-      '\nDeadline: '+(job.deadline || 'Unknown')+'\nLink: '+(job.apply_link || 'Missing')+
-      '\nWarning signs: '+job.scam_flags.length
-    for (const flag of job.scam_flags) {
-      const item = document.createElement('li')
-      item.textContent = label(flag)
-      el('flags').append(item)
-    }
+    showWarnings(job)
     el('save').disabled = false
     el('evidence').textContent = 'Verifying link in background…'
     try {
@@ -179,12 +186,7 @@ el('entry').onsubmit = async event => {
       el('score').firstChild.nodeValue = verified.fit_score
       el('ring').style.setProperty('--fill', verified.fit_score + '%')
       el('action').textContent = verified.action.replaceAll('_',' ')
-      el('flags').replaceChildren()
-      for (const flag of verified.scam_flags) {
-        const item = document.createElement('li')
-        item.textContent = label(flag)
-        el('flags').append(item)
-      }
+      showWarnings(verified)
       el('evidence').textContent =
         'Link verification: ' + (ev.domain_verdict || 'unknown').replaceAll('_',' ') +
         '\nFinal URL: ' + (ev.final_url || '—') +

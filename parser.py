@@ -68,10 +68,20 @@ def _company(text):
     )
     if match:
         return match.group(2).strip(" .")
-    match = re.search(
-        r"(?im)^\s*([\w][\w &.-]*?)\s+(?:is\s+)?hiring\b", text
-    )
-    return match.group(1).strip() if match else None
+    for line in text.splitlines():
+        line = line.strip()
+        if re.fullmatch(r"(?i)(?:urgent(?: hiring)?|hiring)\W*", line):
+            continue
+        match = re.match(
+            r"(?i)^we(?:['’]re| are) hiring(?:\s+at\s+|!\s*)"
+            r"([\w][\w &.-]*)(?=\(|[,!|]|$)", line
+        ) or re.match(
+            r"(?i)^(\w[\w &.-]*?)(?:\s+(?:is\s+)?hiring\b|\s*\(stealth startup\b)",
+            line,
+        )
+        if match and match.group(1).strip().casefold() not in {"we are", "urgent"}:
+            return match.group(1).strip(" .")
+    return None
 
 
 def _role(text):
@@ -79,8 +89,8 @@ def _role(text):
     if value:
         return value
     match = re.search(
-        r"(?i)\bhiring\s+(?:for\s+)?(?:an?\s+)?"
-        r"([^\r\n,;]+?)(?=\s+(?:at|for batch)\b|[\r\n,;]|$)", text
+        r"(?i)\bhiring[ \t]+(?:for[ \t]+)?(?:an?[ \t]+)?(?!at\b)(?=\w)"
+        r"([^\r\n,;!]+?)(?=\s+(?:at|for batch)\b|[\r\n,;!]|$)", text
     )
     return match.group(1).strip() if match else None
 
@@ -169,21 +179,27 @@ def _tracking_link(url):
         return True
 
 
-def _fee_pressure(text):
-    pressure = re.compile(
+def _payment_request(text):
+    """Return the requested amount if stated, or an empty string for an unpriced fee."""
+    fee = re.compile(
         r"\b(?:pay(?:ment)?|deposit|submit|transfer|mandatory|required)\b"
-        r"[^.!?\n]{0,65}\b(?:fee|charges?|deposit|payment)\b"
-        r"|\b(?:registration|application|processing|training|security|interview)\s+"
-        r"(?:fees?|charges?|deposit)\b[^.!?\n]{0,30}"
-        r"(?:₹|rs\.?\s*\d|inr\s*\d|required|mandatory|payable)", re.IGNORECASE
+        r"[^.!?\n]{0,65}\b(?:fees?|charges?|deposit|payment)\b"
+        r"|\b(?:registration|confirmation|application|processing|training|security|interview)"
+        r"(?:\s+confirmation)?\s+(?:fees?|charges?|deposit)\b"
+        r"(?=.{0,30}(?:₹|rs\.?\s*\d|inr\s*\d|required|mandatory|payable|refundable))"
+        r"|\brefundable\s+(?:\w+\s+){0,2}fees?\b", re.IGNORECASE
     )
-    for sentence in re.split(r"[.!?\n]", text):
+    for sentence in re.split(r"[!?\n]|(?<![Rr][Ss])\.(?!\d)", text):
         if re.search(r"(?i)\b(?:no|zero|never|not)\b.{0,30}\b(?:fees?|pay|payment|charges?)\b",
                      sentence):
             continue
-        if pressure.search(sentence):
-            return True
-    return False
+        match = fee.search(sentence)
+        if match:
+            amount = re.search(r"₹\s*\d+(?:,\d+)*(?:\.\d+)?", sentence[match.end():match.end() + 40])
+            if amount and not re.search(r"[1-9]", amount.group()):
+                continue
+            return amount.group() if amount else ""
+    return None
 
 
 def _apply_domain_mismatch(company, link):
@@ -271,7 +287,9 @@ def parse_forward(
     official = _official_match(company, sender)
 
     flags = []
-    if official is False:
+    # A listed free-mail contact is a warning, never proof of sender identity.
+    contacts = re.findall(r"(?i)\b(?:queries|contact|email)\s*:\s*[\w.+-]+@([\w.-]+)", text)
+    if official is False or any(host.lower().rstrip(".") in _FREE_MAIL for host in contacts):
         flags.append("non_official_sender")
     if not role and not job_id:
         flags.append("no_role_or_job_id")
@@ -293,8 +311,12 @@ def parse_forward(
     if re.search(r"(?i)\b(?:complete|update|fill(?:\s+out)?)\s+(?:your\s+)?"
                  r"(?:full\s+)?profile\b", text):
         flags.append("profile_completion_pressure")
-    if _fee_pressure(text):
-        flags.append("fee_pressure")
+    payment = _payment_request(text)
+    if payment is not None:
+        flags.append("payment_request")
+        # Preserve the legacy pressure flag for explicit demands.
+        if re.search(r"(?i)\b(?:pay|submit|transfer|mandatory|required|payable)\b", text):
+            flags.append("fee_pressure")
     links = all_links(text)
     # Avoid counting the same link twice toward the veto threshold.
     if _tracking_link(link):
@@ -326,7 +348,7 @@ def parse_forward(
         for skill in profile.skills if skill.strip()
     )
     score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
-    veto = (eligibility == "INELIGIBLE" or "fee_pressure" in flags
+    veto = (eligibility == "INELIGIBLE" or "payment_request" in flags
             or "lookalike_domain" in flags or "deadline_passed" in flags
             or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))
@@ -353,6 +375,7 @@ def parse_forward(
         "sender_domain": sender,
         "official_domain_match": official,
         "scam_flags": flags,
+        **({"payment_amount": payment} if payment else {}),
         "eligibility": eligibility,
         "fit_score": score,
         "action": action,

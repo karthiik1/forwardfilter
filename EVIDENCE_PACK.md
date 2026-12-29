@@ -4,6 +4,20 @@
 
 ## Step 9 · Evaluation and release
 
+**Live regression check · 29 December 2026**
+
+[v1.0 release](https://github.com/karthiik1/forwardfilter/releases/tag/v1.0) · [PR #9](https://github.com/karthiik1/forwardfilter/pull/9) · [51eacc5](https://github.com/karthiik1/forwardfilter/commit/51eacc5ad79e86c8aa42a29a0ad9e34d08130447) · [Main CI](https://github.com/karthiik1/forwardfilter/actions/runs/52563248021)
+
+The same 50 labeled forwards went to `POST /analyze` before and after deployment. Accuracy rose from **86% (43/50, FP 0, FN 7)** to **100% (50/50, FP 0, FN 0)**. All 50 returned decisions in each run. The check counts DO_NOT_APPLY as blocked and VERIFY_FIRST as unblocked. These examples guided tuning, so the result cannot predict accuracy on new messages.
+
+Full merge SHA `51eacc5ad79e86c8aa42a29a0ad9e34d08130447`. Clean branch checkout passed 95 tests in 2.10s and Ruff. The initial test-only push failed before the parser change. Both final PR checks and main run 65 passed. Render manual deploy `dep-dcpttoec6qcc73cdt120` confirmed that SHA live. The 25 fake examples were blocked and all 25 legitimate examples remained unblocked.
+
+| Live UI sample | Result |
+|---|---|
+| Microsoft fee scam | 0 · DO_NOT_APPLY · payment_request |
+| NexaAI | 100 · VERIFY_FIRST · /verify returned HTTP 200 for the unrelated example form and flagged link_details_mismatch |
+| TCS official-looking listing | 100 · CONSIDER_APPLY on /analyze |
+
 The live baseline returned 50 decisions. Cases 35, 36, 39, 40, 42, 48 and 49 escaped the block rule. The [regression tests](tests/test_eval_tuning.py) cover those misses and protect the startup case. The [report](eval/EVAL_REPORT.md) describes the labels and scoring. The same examples informed the fixes, so this score cannot estimate performance on unseen messages.
 
 | Stage | Runtime and effort | Why |

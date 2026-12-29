@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --create-home --uid 10001 forwardfilter
-COPY app.py parser.py metadata.py tracker.py index.html ./
+COPY app.py parser.py metadata.py verify.py tracker.py index.html ./
 ENV FORWARDFILTER_DB=/home/forwardfilter/demo.sqlite3
 USER forwardfilter
 EXPOSE 10000

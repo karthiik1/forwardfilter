@@ -5,6 +5,7 @@ Missing eligibility fields remain unknown. Actions are advice, not operations.
 """
 
 import re
+from dataclasses import dataclass
 from email.utils import parseaddr
 from urllib.parse import parse_qsl, urlsplit
 
@@ -23,11 +24,21 @@ _OFFICIAL_DOMAINS = {
 _FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
               "rediffmail.com"}
 _SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "cutt.ly", "goo.gl"}
-_PROFILE_BATCH = 2027
-_PROFILE_CGPA = 8.75
-_SKILLS = re.compile(
-    r"\b(?:java|spring(?:\s+boot)?|python|ai|artificial intelligence|"
-    r"machine learning|ml)\b", re.IGNORECASE
+
+
+@dataclass(frozen=True)
+class Profile:
+    """An explicit profile never inherits missing details from the default."""
+
+    batch: int | None = None
+    cgpa: float | None = None
+    skills: tuple[str, ...] = ()
+
+
+_DEFAULT_PROFILE = Profile(
+    batch=2027,
+    cgpa=8.75,
+    skills=("java", "spring", "python", "ai", "artificial intelligence", "machine learning", "ml"),
 )
 _YEAR = r"20\d{2}"
 _YEAR_LIST = rf"{_YEAR}(?:\s*(?:[,/&-]|to|and|or)\s*{_YEAR})*"
@@ -170,7 +181,20 @@ def _fee_pressure(text):
     return False
 
 
-def parse_forward(text: str, sender_domain: str | None = None) -> dict:
+def _apply_domain_mismatch(company, link):
+    domains = _OFFICIAL_DOMAINS.get((company or "").casefold())
+    if not link or not domains:
+        return False
+    try:
+        host = (urlsplit(link).hostname or "").rstrip(".")
+    except ValueError:
+        return True
+    return not any(_domain_matches(host, root) for root in domains)
+
+
+def parse_forward(
+    text: str, sender_domain: str | None = None, *, profile: Profile = _DEFAULT_PROFILE
+) -> dict:
     """Parse one pasted message; optional sender may be an email or domain.
 
     Fit (0–100): 30 eligible batch, 30 eligible CGPA, 40 any matching skill
@@ -211,17 +235,24 @@ def parse_forward(text: str, sender_domain: str | None = None) -> dict:
         flags.append("profile_completion_pressure")
     if _fee_pressure(text):
         flags.append("fee_pressure")
+    # Avoid counting the same link twice toward the veto threshold.
     if _tracking_link(link):
         flags.append("tracking_apply_link")
+    elif _apply_domain_mismatch(company, link):
+        flags.append("apply_domain_mismatch")
 
-    batch_ok = None if batch is None else _PROFILE_BATCH in batch
-    cgpa_ok = None if cgpa is None else _PROFILE_CGPA >= cgpa
+    batch_ok = None if batch is None or profile.batch is None else profile.batch in batch
+    cgpa_ok = None if cgpa is None or profile.cgpa is None else profile.cgpa >= cgpa
     eligibility = ("INELIGIBLE" if False in (batch_ok, cgpa_ok) else
                    "ELIGIBLE" if batch_ok is True and cgpa_ok is True else "UNKNOWN")
     # Don't count skill words embedded in links, addresses, or the company name.
     skill_text = _URL.sub("", text)
     skill_text = re.sub(r"\S+@\S+", "", skill_text)
-    skill_match = bool(_SKILLS.search(skill_text))
+    skill_text = " ".join(skill_text.split())
+    skill_match = any(
+        re.search(rf"(?<!\w){re.escape(skill.strip())}(?!\w)", skill_text, re.IGNORECASE)
+        for skill in profile.skills if skill.strip()
+    )
     score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
     veto = (eligibility == "INELIGIBLE" or "fee_pressure" in flags or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))

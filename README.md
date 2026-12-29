@@ -8,9 +8,23 @@ ForwardFilter checks eligibility, suspicious wording and the destination of the 
 A 100-point fit can still mean **VERIFY_FIRST**. The warning list explains why.<br>
 Save a listing to catch reposts, check deadlines or export a CSV. You decide whether to apply.
 
+## Screenshot and mixed-language review
+
+[Open ForwardFilter](https://forwardfilter.onrender.com/) · [Watch the SVG demo](docs/assets/demo.svg) · [First unseen evaluation and replay](eval/HELDOUT_REPORT.md)
+
+1. Remove personal data. Select English for Romanized text, English + తెలుగు or English + हिन्दी.
+2. Choose a PNG, JPEG or WebP up to 8 MB, or paste an image into the forward form. The browser resizes it and sends grayscale pixels to this app's Tesseract process. Images are processed in memory with no third-party OCR API.
+3. Correct the extracted message, especially numbers and URLs. Review your profile, then choose **Analyze forward**. If OCR fails, paste plain text. Analyze sends reviewed text to the server and may check public links.
+
+Try **Ventane apply cheyandi. Deposit kattandi** or **अभी आवेदन करें। शुल्क जमा करें**. Check for a payment warning and DO_NOT_APPLY. A deadline or urgency alone does not establish fraud.
+
+The first unseen synthetic run scored **30/50**. After fixing general patterns, both 50-row sets pass as regression tests. The second score includes examples that informed the fixes.
+
+Docker installs Tesseract and the English, Telugu and Hindi data. For a local Debian install use `sudo apt-get install tesseract-ocr tesseract-ocr-tel tesseract-ocr-hin fonts-dejavu-core`. Install Pillow in your test environment for generated screenshots. OCR is optional for text-only use. Run `python -m eval.score` for the pinned comparison.
+
 ## 60-second demo
 
-[Watch the screenshot loop](docs/assets/demo.svg) · [50-forward evaluation](eval/EVAL_REPORT.md) · MP4 upload pending.
+[Watch the screenshot loop](docs/assets/demo.svg) · [50-forward evaluation](eval/EVAL_REPORT.md) · The SVG is a 10.5-second loop. The MP4 upload was blocked by Chrome extension file access.
 
 **Live regression check · 29 December 2026**
 
@@ -130,7 +144,7 @@ The Dockerfile runs Uvicorn as a non-root user on `0.0.0.0` and reads `PORT` (de
 - Saved snapshots include extracted fields, sender domain, URL, flags and scores. The app does not save the original message or profile as separate fields. Avoid credentials and private data, including URL tokens. Treat CSV exports as private. Hosted URL previews are disabled.
 - No scraping, automatic applications, or scheduled outreach. Scores use text and domain heuristics plus background link verification; a 403 bot block is reported as unverifiable, not dead. Check the original listing independently.
 - A form title mismatch is a warning. A 404 or network failure can mark the link dead even if the failure is temporary. A matching hostname or job description is not proof of authenticity.
-- Hidden-text checks recognize comments, some explicitly hidden HTML blocks and marked text. They do not render CSS, inspect images or recover text stripped by the clipboard.
+- Hidden-text checks recognize comments, some explicitly hidden HTML blocks and marked text. They do not render CSS, detect hidden image layers or recover text stripped by the clipboard.
 - The verifier checks public destinations on each hop. With a configured proxy the fallback checks DNS separately and relies on that proxy for the actual connection. Treat the service as a demo, not an unrestricted network gateway.
 
 ## API

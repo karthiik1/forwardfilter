@@ -84,6 +84,7 @@ footer{padding:0 0 40px;color:var(--muted);font-size:13px}
 <div id="action">Awaiting analysis</div>
 <div id="facts">Your result will show the role, deadline and warning signs. A high score does not verify the sender or guarantee eligibility.</div>
 <ul id="flags"></ul>
+<div id="evidence" style="white-space:pre-line;overflow-wrap:anywhere;font-size:14px"></div>
 <button id="save" class="primary" disabled>Save to tracker</button>
 <output id="message"></output>
 </section>
@@ -121,6 +122,7 @@ function invalidate() {
   el('score').firstChild.nodeValue = '—'
   el('ring').style.setProperty('--fill','0%')
   el('flags').replaceChildren()
+  el('evidence').textContent = ''
   el('facts').textContent = 'Analyze the current message and profile to see a fresh result.'
 }
 el('entry').oninput = () => {
@@ -169,6 +171,29 @@ el('entry').onsubmit = async event => {
       el('flags').append(item)
     }
     el('save').disabled = false
+    el('evidence').textContent = 'Verifying link in background…'
+    try {
+      const verified = await request('/verify', body)
+      if (last !== body) return
+      const ev = verified.link_verification || {}
+      el('score').firstChild.nodeValue = verified.fit_score
+      el('ring').style.setProperty('--fill', verified.fit_score + '%')
+      el('action').textContent = verified.action.replaceAll('_',' ')
+      el('flags').replaceChildren()
+      for (const flag of verified.scam_flags) {
+        const item = document.createElement('li')
+        item.textContent = label(flag)
+        el('flags').append(item)
+      }
+      el('evidence').textContent =
+        'Link verification: ' + (ev.domain_verdict || 'unknown').replaceAll('_',' ') +
+        '\nFinal URL: ' + (ev.final_url || '—') +
+        '\nRedirects: ' + ((ev.redirect_chain || []).map(h => h.status).join(' → ') || '—') +
+        '\nPage title: ' + (ev.page_title || '—') +
+        '\nMatched: ' + ((ev.matched_details || []).join(', ') || 'none') +
+        '\nMismatched: ' + ((ev.mismatched_details || []).join(', ') || 'none') +
+        (ev.error ? '\nNote: ' + ev.error : '')
+    } catch (e) { el('evidence').textContent = 'Link verification unavailable: ' + e.message }
   } catch (e) { el('message').textContent = e.message }
 }
 el('save').onclick = async () => {

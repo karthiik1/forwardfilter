@@ -201,7 +201,7 @@ def test_fake_fee_link_veto():
     text = GOOD.replace("careers.tcs.com", "fake-tcs.example")
     result = parse_forward(text + "Pay a registration fee of ₹500.", "tcs.com")
     assert result["scam_flags"] == [
-        "fee_pressure", "apply_domain_mismatch", "lookalike_domain"]
+        "payment_request", "fee_pressure", "apply_domain_mismatch", "lookalike_domain"]
     assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
 
 
@@ -219,3 +219,75 @@ def test_same_forward_different_profile(batch, cgpa, skills, status, score, acti
     assert (result["eligibility"], result["fit_score"], result["action"]) == (
         status, score, action)
     assert parse_forward(GOOD, "tcs.com")["fit_score"] == 100
+
+
+MICROSOFT = """🚨 URGENT HIRING 🚨
+Microsoft is hiring Software Engineer Interns!!
+Batch: 2027 | CGPA: 7.0+ | Salary: ₹45 LPA + laptop
+No interview, direct selection for first 50 students only!!
+Apply within 2 hours or your slot will be cancelled.
+Registration confirmation fee: ₹999 refundable
+Apply here: https://microsoft-careers-india.xyz/apply-now
+Also fill: https://bit.ly/ms-intern-2027
+HR Team, contact: microsoft.hr.recruitment@gmail.com
+Forward to 5 friends to confirm your application!"""
+
+NEXAAI = """🚀 We're Hiring! NexaAI Labs (Stealth Startup, Bengaluru)
+Role: SDE Intern (AI Products) | Duration: 6 months | Stipend: ₹35,000/month, PPO based on performance
+Batch: 2027 | CGPA: 7.5+ | Skills: Python, React, LLMs
+Work directly with founders, fast-paced, immediate joining preferred.
+Apply: https://forms.gle/nexaai-sde-intern-2027
+Queries: careers.nexaailabs@gmail.com
+Shortlisted candidates will get a take-home assignment this week."""
+
+
+def test_microsoft_payment_request():
+    result = parse_forward(MICROSOFT)
+    assert result["company"] == "Microsoft"
+    assert result["role"] == "Software Engineer Interns"
+    assert {"lookalike_domain", "payment_request", "urgency_pressure"} <= set(result["scam_flags"])
+    assert result["payment_amount"] == "₹999"
+    assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
+
+
+@pytest.mark.parametrize("status", [404, 200])
+def test_startup_form(status):
+    import asyncio
+
+    from verify import apply_verification, verify_link
+
+    analysis = parse_forward(NEXAAI)
+    assert analysis["company"] == "NexaAI Labs"
+    assert set(analysis["scam_flags"]) == {"form_only_link", "non_official_sender"}
+    assert (analysis["fit_score"], analysis["action"]) == (100, "VERIFY_FIRST")
+
+    async def fetch(url):
+        if url == analysis["apply_link"] and status == 200:
+            return 302, {"Location": "https://docs.google.com/forms/d/e/sample/viewform"}, ""
+        return status, {}, "<title>Example survey</title>"
+
+    evidence = asyncio.run(verify_link(analysis, fetcher=fetch))
+    result = apply_verification(analysis, evidence)
+    assert evidence["http_status"] == status
+    if status == 404:
+        assert evidence["domain_verdict"] == "dead"
+        assert evidence["flags"] == ["link_dead"]
+        assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
+    else:
+        assert evidence["domain_verdict"] == "form_only"
+        assert "link_details_mismatch" in result["scam_flags"]
+        assert (result["fit_score"], result["action"]) == (100, "VERIFY_FIRST")
+
+
+@pytest.mark.parametrize("line", ["We are hiring at NexaAI Labs", "NexaAI Labs (Stealth Startup)"])
+def test_startup_header(line):
+    assert parse_forward("🚀\nURGENT\nHIRING\n" + line)["company"] == "NexaAI Labs"
+
+
+@pytest.mark.parametrize("fee", ["registration fee: ₹900", "refundable confirmation fee",
+                                 "security fee refundable", "processing fee ₹100",
+                                 "application fee: ₹500"])
+def test_payment_alone_vetoes(fee):
+    result = parse_forward(GOOD + "\n" + fee, "tcs.com")
+    assert "payment_request" in result["scam_flags"]
+    assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")

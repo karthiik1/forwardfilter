@@ -1,10 +1,12 @@
 """ForwardFilter local API and session-scoped hosted demo."""
 
+import asyncio
 import hashlib
 import os
 import re
 import secrets
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Annotated
 
@@ -90,6 +92,44 @@ def create_app(path=None):
         if request.method != "POST" and not session_path.exists():
             return Tracker(":memory:")
         return Tracker(session_path)
+
+    ocr_slot = asyncio.Lock()
+
+    @api.post("/ocr")
+    async def extract(request: Request, width: int, height: int, lang: str = "eng"):
+        """Accept one bounded grayscale raster, never a user-supplied filename."""
+        size = width * height
+        if (not 1 <= width <= 2400 or not 1 <= height <= 2400 or size > 3200000
+                or lang not in {"eng", "eng+tel", "eng+hin"}
+                or request.headers.get("content-type") != "application/octet-stream"):
+            raise HTTPException(400, "Invalid screenshot format or size")
+        if ocr_slot.locked():
+            raise HTTPException(429, "OCR busy. Please retry shortly.")
+        async with ocr_slot:
+            pixels = bytearray()
+            try:
+                async with asyncio.timeout(15):
+                    async for chunk in request.stream():
+                        if len(pixels) + len(chunk) > size:
+                            raise HTTPException(413, "Screenshot too large")
+                        pixels.extend(chunk)
+            except TimeoutError:
+                raise HTTPException(408, "Upload timed out")
+            if len(pixels) != size:
+                raise HTTPException(400, "Incomplete screenshot")
+            raster = f"P5\n{width} {height}\n255\n".encode() + pixels
+            try:
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    ["tesseract", "stdin", "stdout", "-l", lang, "--psm", "6"],
+                    input=raster, capture_output=True, timeout=18, check=True,
+                )
+            except (OSError, subprocess.SubprocessError):
+                raise HTTPException(503, "OCR unavailable. Paste the message as text.")
+            message = result.stdout.decode("utf8", errors="replace").strip()
+            if not message or len(message) > 12000:
+                raise HTTPException(422, "Crop to readable text and try again.")
+            return JSONResponse({"text": message}, headers={"Cache-Control": "no-store"})
 
     @api.get("/", include_in_schema=False)
     def home(request: Request):

@@ -190,6 +190,65 @@ def _tracking_link(url):
         return True
 
 
+# Normalize labels on a separate copy so URLs and displayed text stay intact.
+def _local_fields(text):
+    text = re.sub(r"బ్యాచ్|बैच|\b(?:samvatsaram|saal)\s+batch\b", "batch", text, flags=re.IGNORECASE)
+    text = re.sub(r"సీజీపీఏ|सीजीपीए|c\.g\.p\.a\.", "CGPA", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?i)cgpa\s+(?:kanisam|kam se kam|కనీసం|कम से कम)", "CGPA", text)
+    return text
+
+
+def _local_deadline(text):
+    match = re.search(
+        r"(?i)(?:chivari tedi|chivari thedi|aakh?ri tari(?:kh|k)|antim tithi|"
+        r"చివరి తేదీ|ఆఖరి తేదీ|अंतिम तिथि|आखिरी तारीख|deadline|apply by|last date)"
+        r"\s*[:=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]20\d\d|20\d\d-\d\d-\d\d|"
+        r"\d{1,2}\s+[a-z]{3,9}\s+20\d\d)", text
+    )
+    return match.group(1) if match else None
+
+
+_PRESSURE = re.compile(
+    r"(?i)\b(?:ippude|ventane|tvaraga|twara(?:ga)?|jaldi|turant|abhi|aaj hi)\b"
+    r"|వెంటనే|ఇప్పుడే|త్వరగా|तुरंत|अभी|जल्दी"
+)
+_APPLY = re.compile(
+    r"(?i)(?:apply|అప్లై|దరఖాస్తు|आवेदन|अप्लाई)\s*"
+    r"(?:chey+andi|cheyyi|karo|kare[iy]?n?|చేయండి|చేసుకోండి|करें|करो)"
+)
+_SECRET = re.compile(
+    r"(?i)(?:\b(?:send|share|provide|forward|disclose)\b.{0,40}"
+    r"\b(?:otp|upi pin|bank password|banking password|atm pin)\b"
+    r"|(?:ओटीपी|ओटीपी कोड|OTP|ఓటీపీ).{0,24}(?:bhejo|pampandi|भेजें|పంపండి)"
+    r"|(?:buy|purchase).{0,20}gift cards?.{0,50}(?:send|share).{0,16}codes?)"
+)
+_MONEY = re.compile(
+    r"(?i)(?:\b(?:pay|transfer|send)\s+(?:us\s+)?(?:₹|inr|rs\.?)\s*[1-9]"
+    r"|\b(?:fees?|charges?|deposit|shulk|paise|dabbulu|rupay(?:e|alu))\b"
+    r"|ఫీజు|డిపాజిట్|డబ్బు|రుసుము|शुल्क|फीस|सुरक्षा राशि|रुपये|पैसे)"
+)
+_DEMAND = re.compile(
+    r"(?i)\b(?:kattandi|chellinchandi|pampandi|bharo|bhejo|jama kar[oe]|"
+    r"dena hoga|transfer karo|payable|remit|refundable)\b"
+    r"|చెల్లించ|కట్టండి|పంపండి|जमा कर|भरें|भेजें|देना होगा"
+)
+
+
+def _extra_payment(text):
+    for clause in re.split(r"(?i)[!?;।]|\.(?=\s+[A-Za-z])|\b(?:but|lekin|kani)\b|కానీ|लेकिन", text):
+        if re.search(
+            r"(?i)\b(?:no|zero|never|not|without)\s+(?:\w+\s+){0,3}"
+            r"(?:fees?|deposit|charges?|pay|transfer|send|payment)\b"
+            r"|not required|no need to pay|nahi|mat dena|ledu|levu|లేదు|వద్దు|नहीं|मत भेज", clause
+        ):
+            continue
+        money = _MONEY.search(clause)
+        if money and (re.match(r"(?i)(pay|transfer|send)\s", money.group())
+                      or _DEMAND.search(clause)):
+            return ""
+    return None
+
+
 def _payment_request(text):
     """Return the requested amount if stated, or an empty string for an unpriced fee."""
     fee = re.compile(
@@ -202,7 +261,7 @@ def _payment_request(text):
         r"|\bdeposit\s*(?:of\s*)?(?:₹|rs\.?\s*\d|inr\s*\d)", re.IGNORECASE
     )
     for sentence in re.split(r"[!?\n]|(?<![Rr][Ss])\.(?!\d)", text):
-        if re.search(r"(?i)\b(?:no|zero|never|not)\s+(?:\w+\s+){0,2}?(?:fees?|pay|payment|charges?)\b",
+        if re.search(r"(?i)\b(?:no|zero|never|not)\s+(?:\w+\s+){0,2}?(?:fees?|pay|payment|charges?|deposit)\b",
                      sentence):
             continue
         match = fee.search(sentence)
@@ -211,7 +270,7 @@ def _payment_request(text):
             if amount and not re.search(r"[1-9]", amount.group()):
                 continue
             return amount.group() if amount else ""
-    return None
+    return _extra_payment(text)
 
 
 def _apply_domain_mismatch(company, link):
@@ -249,7 +308,7 @@ def _deadline_date(value):
         return None
     value = value.strip().strip(".,")
     for fmt in ("%d %B %Y", "%d %b %Y", "%B %d, %Y", "%b %d, %Y",
-                "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+                "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
         try:
             return datetime.strptime(value, fmt).date()
         except ValueError:
@@ -315,12 +374,13 @@ def parse_forward(
     text = re.sub(r"(?m)^[^\w\n]+(?=[A-Za-z])", "", text)
     company = _company(text)
     role = _role(text)
-    batch = _batches(text)
-    cgpa = _cgpa(text)
+    fields = _local_fields(text)
+    batch = _batches(fields)
+    cgpa = _cgpa(fields)
     location = _field(text, r"(?:job|work)\s+location|location|workplace")
-    deadline = _field(text, r"deadline|last date(?: to apply)?|apply by|closing date")
+    deadline = _local_deadline(text) or _field(text, r"deadline|last date(?: to apply)?|apply by|closing date")
     job_id = _field(text, r"job\s*(?:id|code)|requisition\s*(?:id|number)|req\s*id")
-    link = _apply_link(text)
+    link = _apply_link(_APPLY.sub("Apply now", text))
     sender = _sender_domain(sender_domain)
     official = _official_match(company, sender)
 
@@ -341,7 +401,7 @@ def parse_forward(
         flags.append("salary_bait")
     if re.search(r"(?i)\b(?:urgent(?:ly)?|hurry|only\s+\d+\s+(?:seats?|slots?|openings?)"
                  r"(?:\s+left)?|apply\s+within\s+\d+\s*(?:hours?|hrs?|minutes?)"
-                 r"|last\s+chance\s+today)\b", text):
+                 r"|last\s+chance\s+today)\b", text) or _PRESSURE.search(text):
         flags.append("urgency_pressure")
     deadline_day = _deadline_date(deadline)
     if deadline_day and deadline_day < date.today():
@@ -349,6 +409,12 @@ def parse_forward(
     if re.search(r"(?i)\b(?:complete|update|fill(?:\s+out)?)\s+(?:your\s+)?"
                  r"(?:full\s+)?profile\b", text):
         flags.append("profile_completion_pressure")
+    for clause in re.split(r"[.!?;\n।]", text):
+        if _SECRET.search(clause) and not re.search(
+            r"(?i)\b(?:never|do not|don't|not to)\b|मत भेज|వద్దు", clause
+        ):
+            flags.append("credential_request")
+            break
     payment = _payment_request(text)
     if payment is not None:
         flags.append("payment_request")
@@ -391,7 +457,7 @@ def parse_forward(
     )
     score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
     veto = (eligibility == "INELIGIBLE" or "payment_request" in flags
-            or "lookalike_domain" in flags or "known_company_form_only" in flags
+            or "credential_request" in flags or "lookalike_domain" in flags or "known_company_form_only" in flags
             or "deadline_passed" in flags
             or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))

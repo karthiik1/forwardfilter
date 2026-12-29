@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -61,6 +62,16 @@ def create_app(path=None):
         allowed.append(host)
     api = FastAPI(title="ForwardFilter")
     api.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        return JSONResponse({"detail": "Check the message and profile fields and try again."},
+                            status_code=422)
+
+    @api.exception_handler(Exception)
+    async def unavailable(request, exc):
+        return JSONResponse({"detail": "Server temporarily unavailable. Please try again."},
+                            status_code=500)
 
     cookie = "__Host-forwardfilter"
 

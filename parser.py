@@ -192,8 +192,8 @@ def _tracking_link(url):
 
 # Normalize labels on a separate copy so URLs and displayed text stay intact.
 def _local_fields(text):
-    text = re.sub(r"బ్యాచ్|बैच|\b(?:samvatsaram|saal)\s+batch\b", "batch", text, flags=re.I)
-    text = re.sub(r"సీజీపీఏ|सीजीपीए|c\.g\.p\.a\.", "CGPA", text, flags=re.I)
+    text = re.sub(r"బ్యాచ్|बैच|\b(?:samvatsaram|saal)\s+batch\b", "batch", text, flags=re.IGNORECASE)
+    text = re.sub(r"సీజీపీఏ|सीजीपीए|c\.g\.p\.a\.", "CGPA", text, flags=re.IGNORECASE)
     text = re.sub(r"(?i)cgpa\s+(?:kanisam|kam se kam|కనీసం|कम से कम)", "CGPA", text)
     return text
 

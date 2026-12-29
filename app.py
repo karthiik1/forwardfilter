@@ -1,12 +1,12 @@
 """ForwardFilter local API and session-scoped hosted demo."""
 
 import asyncio
-import subprocess
 import hashlib
 import os
 import re
 import secrets
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Annotated
 

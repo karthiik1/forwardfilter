@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForwardFilter · Job tracker</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e32;--teal:#066557;--line:#d6e1dd;--muted:#516768}
+body{margin:0;background:#f4f7f5;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1120px;margin:auto;padding:0 24px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{height:74px;border-bottom:1px solid var(--line)}
+strong{font-size:21px;letter-spacing:-.8px}
+strong span{color:var(--teal)}
+svg{vertical-align:middle;margin-right:8px}
+h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.6px;margin:28px 0 0}
+h2{font-size:19px;letter-spacing:-.4px;margin:0}
+p{margin:5px 0 16px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:20px}
+section,details{min-width:0;background:white;border:1px solid var(--line);border-radius:16px;padding:22px}
+label{display:block;font-weight:600;font-size:13px;margin-top:12px}
+input,textarea{width:100%;padding:10px 12px;border:1px solid #b9cac5;border-radius:8px;line-height:1.45;font-family:inherit;font-size:15px;background:#fcfdfd;color:inherit;margin-top:5px}
+textarea{resize:vertical;line-height:1.5;min-height:155px;display:block}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid #9ddac8}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button,a,summary{font:600 14px system-ui;color:var(--teal);cursor:pointer}
+button,a{padding:9px 13px;border-radius:8px;background:white;border:1px solid var(--line);text-decoration:none}
+button:hover,a:hover{background:#e7f4ed}
+.primary{background:var(--teal);width:100%;color:white;margin-top:18px;border:none;padding:13px}
+.primary:hover{background:#024e43}
+button:disabled{opacity:.55;cursor:default}
+small,#notice,#message{font-size:13px;color:var(--muted)}
+#notice,#message,#preview{display:block;margin-top:8px;overflow-wrap:anywhere}
+#review{background:#e5f2ec;display:flex;flex-direction:column;align-items:start}
+#ring{display:grid;place-items:center;width:140px;height:140px;border-radius:100%;margin:24px auto 14px;background:conic-gradient(var(--teal) var(--fill,0%),#ccdfd6 0)}
+#score{background:#e5f2ec;border-radius:100%;width:120px;height:120px;display:grid;place-content:center;text-align:center;font-size:34px;font-weight:700}
+#action{margin:0 auto 15px;font-size:20px;font-weight:700}
+#facts{white-space:pre-line;overflow-wrap:anywhere;max-width:100%;line-height:1.7;margin-bottom:auto}
+#flags{padding-left:20px;color:#903613}
+details,#tracker{margin:18px 0}
+summary{padding:2px}
+details p{margin-top:10px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;min-width:80px}
+th{font-size:12px;color:var(--muted)}
+td button{color:#963725}
+#due{font-size:14px;margin:12px 0;overflow-wrap:anywhere}
+#empty{text-align:center;padding:20px 0 0}
+footer{padding:0 0 40px;color:var(--muted);font-size:13px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main,header{padding:0 14px}section,details{padding:16px}header small{font-size:11px}}
+</style>
+</head>
+<body>
+<header><strong><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#066557"/><path d="M7 9h16M10 15h10M13 21h4" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Forward<span>Filter</span></strong><small>Local workspace</small></header>
+<main>
+<h1>Review a job forward</h1>
+<p>Check the details, spot warning signs and keep track of deadlines.</p>
+<div class="grid">
+<section>
+<form id="entry">
+<div class="row"><h2>Job details</h2><button type="button" id="sample">Try an example</button></div>
+<label>Forwarded message<textarea id="text" required maxlength="12000" placeholder="Paste the original message or a job URL here…"></textarea></label>
+<label>Sender email or domain (optional)<input id="sender" maxlength="320" placeholder="recruitment@example.com"></label>
+<div class="fields">
+<label>Graduation year<input id="batch" type="number" min="1900" max="2100" placeholder="2027"></label>
+<label>CGPA out of 10<input id="cgpa" type="number" min="0" max="10" step="any" placeholder="8.5"></label>
+</div>
+<label>Skills, separated by commas<input id="skills" placeholder="Java, Python, SQL"></label>
+<small>Leave unknown fields blank. Analysis runs locally.</small>
+<button class="primary">Analyze forward</button>
+</form>
+</section>
+<section id="review" aria-live="polite">
+<h2>Fit review</h2>
+<div id="ring"><div id="score">—<small>out of 100</small></div></div>
+<div id="action">Awaiting analysis</div>
+<div id="facts">Your result will show the role, deadline and warning signs. A high score does not verify the sender or guarantee eligibility.</div>
+<ul id="flags"></ul>
+<button id="save" class="primary" disabled>Save to tracker</button>
+<output id="message"></output>
+</section>
+</div>
+<details><summary>Preview a public job link</summary>
+<p>Only this button contacts the site. Avoid private links or URLs containing tokens. Messaging sites and redirects are blocked.</p>
+<form id="lookup"><label>Public HTTPS link<input id="url" type="url" required maxlength="2048" placeholder="https://careers.example.com/job/123"></label>
+<button class="primary">Fetch page title and description</button></form><output id="preview"></output></details>
+<section id="tracker">
+<div class="row"><h2>Saved jobs <small id="count"></small></h2><a href="/tracker.csv" download>Export CSV ↓</a></div>
+<div id="due"></div>
+<div class="scroll"><table><thead><tr><th>Company</th><th>Role</th><th>Deadline</th><th>Fit</th><th>Action</th><th>Manage</th></tr></thead><tbody id="jobs"></tbody></table></div>
+<p id="empty">Save a reviewed forward to start your tracker.</p>
+<output id="notice"></output>
+</section>
+<footer>Advisory results only. Verify the listing independently. No applications are sent.</footer>
+</main>
+<script>
+const el = id => document.getElementById(id)
+const value = id => el(id).value.trim()
+const label = s => s.replaceAll('_',' ').toLowerCase()
+async function request(path, body, method = body ? 'POST' : 'GET') {
+  const response = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
+  if (response.status === 204) return
+  const data = await response.json()
+  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check the inputs and try again.')
+  return data
+}
+let last
+function invalidate() {
+  last = undefined
+  el('save').disabled = true
+  el('message').textContent = ''
+  el('action').textContent = 'Ready to analyze'
+  el('score').firstChild.nodeValue = '—'
+  el('ring').style.setProperty('--fill','0%')
+  el('flags').replaceChildren()
+  el('facts').textContent = 'Analyze the current message and profile to see a fresh result.'
+}
+el('entry').oninput = invalidate
+el('sample').onclick = () => {
+  el('text').value = 'Company: TCS\nRole: Java Intern\nBatch: 2027\nMinimum CGPA: 8.5\nDeadline: 15 January 2027\nApply: https://careers.tcs.com/jobs/123'
+  el('sender').value = 'careers.tcs.com'
+  el('batch').value = '2027'
+  el('cgpa').value = '9'
+  el('skills').value = 'Java, SQL'
+  invalidate()
+}
+el('entry').onsubmit = async event => {
+  event.preventDefault()
+  invalidate()
+  const body = {text:value('text'),sender_domain:value('sender'),profile:{
+    batch:value('batch') ? Number(value('batch')) : null,
+    cgpa:value('cgpa') ? Number(value('cgpa')) : null,
+    skills:value('skills').split(',').map(s=>s.trim()).filter(Boolean)
+  }}
+  last = body
+  try {
+    const job = await request('/analyze', body)
+    if (last !== body) return
+    el('score').firstChild.nodeValue = job.fit_score
+    el('ring').style.setProperty('--fill',job.fit_score+'%')
+    el('action').textContent = job.action.replaceAll('_',' ')
+    el('facts').textContent = [job.company,job.role,job.location].filter(Boolean).join(' · ') +
+      '\nDeadline: '+(job.deadline || 'Unknown')+'\nLink: '+(job.apply_link || 'Missing')+
+      '\nWarning signs: '+job.scam_flags.length
+    for (const flag of job.scam_flags) {
+      const item = document.createElement('li')
+      item.textContent = label(flag)
+      el('flags').append(item)
+    }
+    el('save').disabled = false
+  } catch (e) { el('message').textContent = e.message }
+}
+el('save').onclick = async () => {
+  const body = last
+  el('save').disabled = true
+  try {
+    await request('/tracker',body)
+    if (body === last) el('message').textContent = 'Saved to tracker.'
+    await refresh()
+  } catch (e) {
+    el('message').textContent = e.message
+    if (body === last) el('save').disabled = false
+  }
+}
+async function refresh() {
+  try {
+    const [jobs,due] = await Promise.all([request('/tracker'),request('/digest')])
+    el('count').textContent = '('+jobs.length+')'
+    el('empty').hidden = !!jobs.length
+    el('jobs').replaceChildren()
+    el('due').textContent = 'Due today through the next 7 days: ' +
+      (due.map(j=>[j.company,j.role,j.due].filter(Boolean).join(' · ')).join(' / ') || 'None')
+    for (const job of jobs) {
+      const row = el('jobs').insertRow()
+      for (const field of [job.company,job.role || job.apply_link,job.deadline,job.fit_score,label(job.action)]) {
+        row.insertCell().textContent = field ?? '—'
+      }
+      const remove = document.createElement('button')
+      remove.textContent = 'Delete'
+      remove.onclick = async () => {
+        if (!confirm('Delete this saved job?')) return
+        try {
+          await request('/tracker/'+job.id,undefined,'DELETE')
+          await refresh()
+          if (last) el('save').disabled = false
+          el('message').textContent = ''
+        } catch (e) { el('notice').textContent = e.message }
+      }
+      row.insertCell().append(remove)
+    }
+  } catch (e) { el('notice').textContent = e.message }
+}
+el('lookup').onsubmit = async event => {
+  event.preventDefault()
+  el('preview').textContent = 'Looking up page…'
+  try {
+    const result = await request('/metadata',{url:value('url')})
+    el('preview').textContent = [result.title,result.description].filter(Boolean).join(' — ') || 'No metadata found.'
+  } catch (e) { el('preview').textContent = e.message }
+}
+refresh()
+</script>
+</body>
+</html>

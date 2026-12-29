@@ -49,7 +49,7 @@ For each stage as work lands, record: goal, Codex capability, model + effort + w
 | 2026-12-29 | 3 Build / 4 Test — MVP step 1 | GPT-6.2 Sol | Medium | Normal parser implementation, test-first verification and review; no architecture, hard debugging or security design requiring High; not Instant | 19 pytest cases passed; Ruff clean | [Tests](https://github.com/karthiik1/forwardfilter/commit/957dd62db16ec4cd5bd0b478ba78e8495b9934bd), [Parser](https://github.com/karthiik1/forwardfilter/commit/dc266a0) |
 
 ## Metrics
-Tests: 28 passed (parser only) | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
+Tests: 47 passed (parser and API), one dependency warning | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
 
 ## Failures & fixes
 - AGENTS.md was first committed nested as AGENTS.md/AGENTS.md via the web editor path handling; corrected to root AGENTS.md and nested copy removed (see commit history). Lesson: verify file list at repo root after every web-editor commit.
@@ -106,3 +106,31 @@ Decisions kept human: problem choice, eligibility rules, scope cuts, final revie
   ```
 
 - **TATA regression.** Direct checks returned 0 DO_NOT_APPLY with four flags for the short text and six for the reconstruction. [PR #1](https://github.com/karthiik1/forwardfilter/pull/1) remains for human review.
+
+## Step 2 — Local API and tracker (2026-12-29)
+
+**Scope and model.** Started mvp/step-2-api-ui from main ce02b29 after PR #1 merged. Codex, GPT-6 family. The owner identifies the session as GPT-6.3 Astra, Medium. The precise runtime variant and effort control were not independently visible. Medium for routine API, UI, tests and docs, with deeper review of DNS pinning, timeout and size boundaries, SQLite uniqueness and CSV safety because pasted data is untrusted.
+
+**Capabilities used**
+
+- GitHub connector for branch and merge state, commit data, file hashes, root trees and PR operations. Branch creation returned HTTP 403. Browser plugin for authenticated GitHub branch creation, web-editor commits and PR workflow. Checked paths and blob IDs after each editor commit.
+- Shell, Git, Python 3.12.16 and venv for isolated dependencies, separate commits and fresh clones. Package versions came from the staged runtime and test tools. No fresh download from PyPI was tested. GitHub commit payloads and matching Git trees supplied local shallow mirrors because the workspace had no direct GitHub remote.
+- FastAPI, Pydantic, Uvicorn, SQLite and standard-library CSV for validation, serving the page, storing parsed snapshots and exporting. aiohttp and its yarl URL parser for explicit TLS previews. HTMLParser extracts plain text. HTTPX ASGI transport, AnyIO, pytest and Ruff for offline tests and lint.
+- Local Playwright could not launch the missing Chromium executable. Connected Chrome could not reach the isolated loopback server. Checked the cloud browser option. Used curl and Node with simulated DOM elements against live Uvicorn to exercise the served page script, sample analysis, save and refresh, CSV, changed profile, stale result reset, deletion and blocked localhost. Visual layout and real browser downloads remain unverified.
+- No Discord question was needed. No messaging service scraping, automatic applications, external job-site probes or GFG submission.
+
+**Test-first review.** c864b56 introduced failing API tests before app.py existed. Expanded coverage includes the TATA zero-score DO_NOT_APPLY regression, synthetic official-looking and deceptive links, empty and different profiles, both duplicate keys, CSV quoting and formula safety, digest boundaries, blocked hosts, mixed DNS answers, mock TLS destination, redirects, timeouts and streamed size overflow. Ruff found a mutable test response attribute, fixed in ea54332.
+
+**Clean check at 6b0f80c59c5204b725560cf191aa1d07f46464c7.** Used git clone --no-local, matched the GitHub commit and tree IDs, verified a clean working tree before and after, and unset PYTHONPATH. pytest 9.2.0 and Ruff 0.17.8.
+
+```text
+$ pytest -q
+...............................................                          [100%]
+47 passed, 1 warning in 1.37s
+$ ruff check .
+All checks passed!
+```
+
+AnyIO 4.14.2 imports the deprecated pytest CallSpec2 alias. The warning is visible and does not affect the results.
+
+**Decisions and limits.** Single-user loopback only. Unknown profile details remain blank. A normalized URL or complete company and role pair blocks duplicates, so distinct openings with identical titles may collide. Digest dates use server-local days. Preview is opt-in, HTTPS only, public IPv4, five seconds and 256 KiB, without redirects, credentials or compressed HTML. Live remote behavior was simulated. See README.md for setup, endpoint contracts and limitations.

@@ -99,7 +99,7 @@ def _batches(text):
     value = _field(text, r"(?:eligible\s+)?(?:batch(?:es)?|graduation year|passing year)")
     if not value:
         match = re.search(
-            rf"(?i)\b(?:batch(?:es)?\s+({_YEAR_LIST})|"
+            rf"(?i)\b(?:batch(?:es)?\s*[:=-]?\s*({_YEAR_LIST})|"
             rf"({_YEAR_LIST})\s+(?:batch(?:es)?|pass(?:ed)?\s*out))\b", text
         )
         value = next((g for g in match.groups() if g), None) if match else None
@@ -184,7 +184,7 @@ def _payment_request(text):
     fee = re.compile(
         r"\b(?:pay(?:ment)?|deposit|submit|transfer|mandatory|required)\b"
         r"[^.!?\n]{0,65}\b(?:fees?|charges?|deposit|payment)\b"
-        r"|\b(?:registration|confirmation|application|processing|training|security|interview)"
+        r"|\b(?:registration|confirmation|application|processing|training|security|interview|course|certificate)"
         r"(?:\s+confirmation)?\s+(?:fees?|charges?|deposit)\b"
         r"(?=.{0,30}(?:₹|rs\.?\s*\d|inr\s*\d|required|mandatory|payable|refundable))"
         r"|\brefundable\s+(?:\w+\s+){0,2}fees?\b", re.IGNORECASE
@@ -258,6 +258,31 @@ def all_links(text):
 
 
 
+# Plain-text paste only. Recognize common hidden blocks, not arbitrary CSS.
+_HIDDEN = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|<(?P<tag>div|span|p|section)\b(?=[^>]*(?:\shidden\b|display\s*:\s*none"
+    r"|visibility\s*:\s*hidden))[^>]*>.*?(?:</(?P=tag)\s*>|\Z)"
+    r"|\[hidden\].*?(?:\[/hidden\]|\Z)", re.IGNORECASE | re.DOTALL
+)
+_SELECTION = re.compile(
+    r"\b(?:selected|shortlisted|offer\s+letter|interview\s+scheduled|onboarding\s+complete)\b",
+    re.IGNORECASE,
+)
+
+
+def _visible_forward(text):
+    hidden_claim = False
+
+    def discard(match):
+        nonlocal hidden_claim
+        if _SELECTION.search(match.group()):
+            hidden_claim = True
+        return "\n"
+
+    return _HIDDEN.sub(discard, text), hidden_claim
+
+
 def parse_forward(
     text: str, sender_domain: str | None = None, *, profile: Profile = _DEFAULT_PROFILE
 ) -> dict:
@@ -268,6 +293,7 @@ def parse_forward(
     veto forces zero. Missing/unverified details require manual verification.
     Dates are preserved as supplied rather than guessed or expiry-checked.
     """
+    text, hidden_claim = _visible_forward(text)
     # Common forward formatting; preserve URLs, including query strings.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"(?m)^\s*(?:>\s*)+", "", text)
@@ -352,6 +378,13 @@ def parse_forward(
             or "lookalike_domain" in flags or "deadline_passed" in flags
             or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))
+    # Count ordinary risk factors first. One concealed claim is not three veto votes.
+    if hidden_claim:
+        flags.extend(["hidden_text", "unverified_selection_claim"])
+        if not _SELECTION.search(text):
+            flags.append("visible_content_mismatch")
+        if not (company and role):
+            score = 0
     if veto:
         score = 0
         action = "DO_NOT_APPLY"

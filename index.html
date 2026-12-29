@@ -80,6 +80,7 @@ footer{padding:0 0 40px;color:var(--muted);font-size:13px}
 <button type="button" id="sample">Official-looking sample</button>
 <button type="button" id="scam">Scam sample</button>
 <button type="button" id="startup">Startup form sample</button>
+<button type="button" id="hidden">Hidden-text sample</button>
 </div>
 <output id="exampleLabel" aria-live="polite"></output>
 <label>Forwarded message<textarea id="text" required maxlength="12000" placeholder="Paste the original message or a job URL here…"></textarea></label>
@@ -204,7 +205,18 @@ Work directly with founders, fast-paced, immediate joining preferred.
 Apply: https://docs.google.com/forms/d/e/1FAIpQLSciCcNILfeSdgUavm_GYuCFE_G8InD1YVkIWAiTU_B3-l9AkA/viewform
 Queries: careers.nexaailabs@gmail.com
 Shortlisted candidates will get a take-home assignment this week.`, 'Fictional startup with an unrelated public example form.')
+el('hidden').onclick = () => example(`Unstop · New openings based on your profile!
+Python Internship — Vortizo AI · ₹35k/month
+AI Internship — ZenoTalent · ₹35k/month
+Applied ML — Acadia · ₹30k/month
+Explore hackathons and recommended internships.
+<!-- Application submitted → screening → assessment → shortlisted →
+interview scheduled → final round → Congratulations! You have been selected.
+Offer letter ready → onboarding complete. Terms of use and privacy policy. -->`, 'Reconstructed recommendations with a concealed selection claim.')
 const warnings = {
+  hidden_text:'Hidden text found in the message',
+  unverified_selection_claim:'Verify selection on the original platform',
+  visible_content_mismatch:'Visible text does not support the claim',
   non_official_sender:'Contact uses an unofficial address', salary_bait:'Unusually high salary claim',
   urgency_pressure:'Pressure to act quickly', payment_request:'Payment requested',
   apply_domain_mismatch:'Unrecognized application site', lookalike_domain:'Imitation company domain',
@@ -237,7 +249,7 @@ function showWarnings(job) {
     action === 'VERIFY_FIRST' ? ['check','◎'] : ['stop','⊘']
   el('action').dataset.tone = tone
   el('action').textContent = icon + '  ' + action
-  el('facts').textContent = [job.company,job.role,job.location].filter(Boolean).join(' · ') +
+  el('facts').textContent = ([job.company,job.role,job.location].filter(Boolean).join(' · ') || 'No company or role identified') +
       '\nDeadline: '+(job.deadline || 'Unknown')+' · Warning signs: '+job.scam_flags.length
   el('flags').replaceChildren()
   for (const flag of job.scam_flags) {

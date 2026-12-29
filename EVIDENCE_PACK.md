@@ -181,3 +181,25 @@ Muse also reported a TCS 403, a blocked lookalike, a Greenhouse 301 → 302 → 
 **Model and effort.** Codex (GPT-6 family) applied the patch, checked the regression cases, ran pytest and Ruff, and handled GitHub integration. The requested Astra / Medium setting fits routine integration and regression review. The runtime does not expose the exact variant or effort setting for verification. Muse’s effort setting was not recorded.
 
 **Local checks.** Python 3.12 with pinned dependencies. `pytest -q` reported 63 passed and `ruff check .` reported All checks passed!
+
+## Hiring headers, payment requests and reachable forms — 2026-12-29
+
+[PR #5](https://github.com/karthiik1/forwardfilter/pull/5) merged into main as `6615e743ecf677b2e9683b417a495566da991061` from `fix/forward-company-payment`. The base was `622bae2`.
+
+**Model and effort.** Codex (GPT-6 family) handled reproduction, implementation, testing, review, deployment and documentation. Karthik requested GPT-6.3 Astra / Medium because a focused parser change with deterministic regression tests needs limited investigation. The runtime did not expose the exact variant or effort setting for independent confirmation.
+
+**Before and after.** Karthik reported that Microsoft displayed as “URGENT · 🚨” with no separate fee warning despite a correct 0 / DO_NOT_APPLY. It now shows Microsoft and Software Engineer Interns, plus a ₹999 payment request that independently vetoes applying. NexaAI displayed the role line in place of the company. It now shows NexaAI Labs. The original form's 404 still vetoes applying. The existing verifier already treated a reachable form's content mismatch as a warning. The new tests cover both outcomes and the parser now flags a listed Gmail contact even with the sender field empty.
+
+**Tests.** The original 63 passed and 10 new cases initially failed. After the fix, local pytest passed 73/73 in 0.86s, [PR CI](https://github.com/karthiik1/forwardfilter/actions/runs/52538051568) passed 73/73 in 0.97s and [main CI](https://github.com/karthiik1/forwardfilter/actions/runs/52538206372) passed 73/73 in 0.80s. Ruff reported “All checks passed!” on all three runs.
+
+**Live retest.** Render still listed only the prior deploy after merge. A manual deployment of main (`dep-dcprvb59fdbs73comok0`) checked out `6615e74` and went live. The [hosted UI](https://forwardfilter.onrender.com/) used 2027, CGPA 8.75, Python and Java, with sender blank. The first two messages are the exact fixtures in `tests/test_parser.py`. Only the application URL changed for the third run. Results below include background verification.
+
+| Forward | Company | Score | Action | Flags | Link verdict |
+| --- | --- | ---: | --- | --- | --- |
+| Microsoft | Microsoft | 0 | DO_NOT_APPLY | non_official_sender, salary_bait, urgency_pressure, payment_request (₹999), apply_domain_mismatch, lookalike_domain, conflicting_links, link_dead | dead, DNS failure (gaierror), no HTTP status |
+| Original startup | NexaAI Labs | 0 | DO_NOT_APPLY | non_official_sender, form_only_link, link_dead | dead, HTTP 404 |
+| Reachable form | NexaAI Labs | 100 | VERIFY_FIRST | non_official_sender, form_only_link, link_details_mismatch | form_only, HTTP 200 |
+
+The public sample form was used only as a ForwardFilter link target. Its input and final URL were identical, with no redirects. No form was filled or submitted. The title “Understanding Different Question Types in Google Forms” matched neither the company nor the role. The score measures profile fit and does not authenticate the posting.
+
+`https://docs.google.com/forms/d/e/1FAIpQLSciCcNILfeSdgUavm_GYuCFE_G8InD1YVkIWAiTU_B3-l9AkA/viewform`

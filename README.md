@@ -1,18 +1,93 @@
 # ForwardFilter
 
-[![CI](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml/badge.svg)](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
+[**Open the live demo**](https://forwardfilter.onrender.com/) · [Evidence pack](EVIDENCE_PACK.md) · [CI runs](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
 
-Review a pasted job forward, compare it with your profile and track deadlines in a local SQLite database. The app gives advisory scores and warning signs. It cannot authenticate a sender, confirm eligibility or apply for a job.
+A forwarded internship can match your skills and still ask for money.<br>
+Paste the message and add your graduation year, CGPA and skills.<br>
+ForwardFilter checks eligibility, suspicious wording and the destination of the application link.<br>
+A 100-point fit can still mean **VERIFY_FIRST**. The warning list explains why.<br>
+Save a listing to catch reposts, check deadlines or export a CSV. You decide whether to apply.
 
-## Demo
+## 60-second demo
 
-**Live URL pending.** The repository includes a [Render Blueprint](render.yaml). No deployed URL has been verified. After deployment, use the HTTPS address shown in the Render dashboard and check the service at `/health`.
+Use fictional data. Analyze sends the forward to the server and checks the application URL. Each sample replaces the form, including the profile.
 
-1. Choose **Official-looking sample** and **Analyze forward**. The synthetic TCS example scores 100 with its prefilled profile. Change the graduation year to 2026 and analyze again to see the score fall to zero.
-2. Choose **Scam sample** and analyze. The reconstructed TATA claim returns `DO_NOT_APPLY`, zero and six flags. Neither example establishes anything about a real employer or applicant.
-3. **Save to tracker** stores a snapshot. Try saving the same listing again after reanalysis to see duplicate detection, then export the CSV or delete the row.
+| Time | Clicks | What to show |
+|---|---|---|
+| 0–20 s | **Scam sample** → **Analyze forward** | Microsoft, 0, DO_NOT_APPLY. Point to the ₹999 payment request, imitation domain and final URL. |
+| 20–40 s | **Startup form sample** → **Analyze forward** | NexaAI Labs, 100, VERIFY_FIRST. The public example form answered HTTP 200 but its title did not support the job. Never enter information there. |
+| 40–60 s | **Hidden-text sample** → **Analyze forward** | The recommendations contain a concealed selection story. No employer or role identified, 0, VERIFY_FIRST. Check the original platform. |
 
-**Screenshots pending.** Add the two review states and a populated tracker here after capturing the running demo with synthetic data only.
+Allow extra time if Render is waking up. After the page loads, analysis retries transient errors twice. Use **Retry analysis** if the server is still unavailable. External link results can change.
+
+| Fee scam | Reachable form and evidence | Concealed claim |
+|---|---|---|
+| ![Microsoft fee veto](docs/assets/scam.svg) | ![Form with a mismatched page title](docs/assets/startup.svg) | ![Hidden selection claim](docs/assets/hidden.svg) |
+
+[10.5-second screenshot loop](docs/assets/demo.svg) · [Mobile review at 390 px](docs/assets/mobile.svg)
+
+These are captures of the deployed review panel. The SVG files contain the browser JPEGs or a three-frame GIF. The loop cycles through results without simulating any clicks.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Browser UI"] --> A["FastAPI POST /analyze"]
+    A --> R["Offline parser and eligibility rules"]
+    R --> F["Initial fit and warnings"]
+    F --> V["UI calls POST /verify"]
+    V --> H["HTTPS fetcher with SSRF checks"]
+    H --> E["Final verdict and page evidence"]
+    E --> S["User chooses Save"]
+    S --> T["POST /tracker recomputes offline snapshot"]
+    T --> DB["SQLite"]
+    DB --> D["Digest and CSV"]
+    CI["GitHub Actions"] --> Q["pytest and Ruff"]
+    Q --> M["Reviewed merge to main"]
+    M --> P["Manual Docker deploy on Render"]
+    P --> UI
+```
+
+The score gives 30 points each for matching batch and CGPA, plus 40 for a skill match. Unknown criteria earn no points. An eligibility failure or a veto resets the score to zero. The tracker recomputes the offline analysis, so stored scores may differ from the live link verdict.
+
+## Edge cases
+
+### Fourteen live checks
+
+These are new browser-driven checks on 29 December 2026, not a reconstruction of an unavailable 14-case manual log. Profile for every row was 2027, 8.75, Python and Java. Start with DemoCo, Python Intern, batch 2027 and CGPA 7.0 on separate labelled lines. Change just the indicated field unless a replacement message is specified. No URLs were supplied, so every result includes `no_apply_link` and has verdict `no_link`. The table gives the UI banner and any additional flags. INELIGIBLE is the eligibility banner over a DO_NOT_APPLY action.
+
+| # | Input or change | Score | Banner | Additional flags |
+|---|---|---:|---|---|
+| 1 | Base message | 100 | VERIFY_FIRST | — |
+| 2 | Batch 2026 | 0 | INELIGIBLE | — |
+| 3 | CGPA 9.0 | 0 | INELIGIBLE | — |
+| 4 | DemoCo, Java Intern, no eligibility fields | 40 | VERIFY_FIRST | — |
+| 5 | Omit role | 60 | VERIFY_FIRST | no_role_or_job_id |
+| 6 | Rust Intern | 60 | VERIFY_FIRST | — |
+| 7 | Apply within 2 hours | 100 | VERIFY_FIRST | urgency_pressure |
+| 8 | Salary 45 LPA | 100 | VERIFY_FIRST | salary_bait |
+| 9 | Deadline 2020-01-01 | 0 | DO_NOT_APPLY | deadline_passed |
+| 10 | No registration fee required | 100 | VERIFY_FIRST | — |
+| 11 | Security deposit ₹500 | 0 | DO_NOT_APPLY | payment_request |
+| 12 | Gmail contact | 100 | VERIFY_FIRST | non_official_sender |
+| 13 | TATA shortlist reconstruction without URL, foundjobs.in sender | 0 | DO_NOT_APPLY | non_official_sender, no_role_or_job_id, generic_greeting, salary_bait, profile_completion_pressure |
+| 14 | 🚀 TCS is hiring Java Intern, 🎓 Batch 2027, CGPA 8.0 | 100 | VERIFY_FIRST | — |
+
+### Forward regressions
+
+| Forward | Before or risk | Verified outcome | Evidence |
+|---|---|---|---|
+| Microsoft | Urgency banner mistaken for employer, fee missing | Microsoft, ₹999 payment warning, 0 DO_NOT_APPLY | Live |
+| NexaAI original | Role mistaken for company | NexaAI Labs, 404, 0 DO_NOT_APPLY | Live on PR #5 |
+| NexaAI public sample form | A reachable form could be mistaken for employer proof | 200, 100 VERIFY_FIRST, mismatch warning | Live |
+| Unstop-style recommendations | Comment narrates selection and onboarding | No identified job, 0 VERIFY_FIRST | Live and golden |
+| Telegram in Telugu, English and Hindi | Buried batch missed | Mana Labs, Python Intern, 2027, shortened link flagged. Offline VERIFY_FIRST, live 404 → DO_NOT_APPLY | Live and golden |
+| CloudFern with company email and Lever | Unlisted startup | Python Intern, 2027, VERIFY_FIRST, no scam flags | Golden |
+| Expired official-looking TCS | Otherwise eligible | Java Intern, 2027, deadline_passed, 0 DO_NOT_APPLY | Golden |
+| CloudFern repost | Stipend, date and UTM change | Python Intern, 2027, tracking warning, VERIFY_FIRST. Second save rejected, original deadline retained | Golden and SQLite |
+| BrightPath | Certificate fee after placement missed | Java Intern, 2027, payment_request, 0 DO_NOT_APPLY | Golden |
+
+[Golden tests](tests/test_parser.py) use synthetic examples or redacted reconstructions. These checks demonstrate specific decisions. They do not estimate real-world accuracy.
 
 ## Run locally
 
@@ -25,32 +100,20 @@ python -m pip install -r requirements.txt
 uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open [ForwardFilter](http://127.0.0.1:8000/) and follow the demo above. Both sample buttons replace the message and profile. Pasting or saving text never opens its links.
+Open [ForwardFilter](http://127.0.0.1:8000/). Install Node.js 20 or newer for the JavaScript retry test. Without Node, pytest explicitly skips that test.
 
-## Deploy to Render Free
+```sh
+pytest -q
+ruff check .
+```
 
-Use a free Render account with access to this repository. [Render Docker hosting](https://render.com/hosting/docker) and [Blueprint instructions](https://render.com/docs/infrastructure-as-code) describe the setup. Stop if asked for a card, an upgrade or any payment.
+## Deployment and automation
 
-1. After merging the shipping PR, sign in to [Render](https://dashboard.render.com/) and select **New → Blueprint**. Connect `karthiik1/forwardfilter`, name the Blueprint `forwardfilter`, select `main` and leave the path as `render.yaml`.
-2. Review the proposed resources. Expect one **Free** Docker web service with health check `/health`, no disk and no paid add-ons. Select **Deploy Blueprint** only if these match.
-3. Wait for **Live**, open the assigned HTTPS URL and verify that `/health` returns `{"status":"ok"}`. Open the homepage first to establish a demo session. Exercise both samples and check that a different browser session has an empty tracker.
-4. The Blueprint turns off automatic service deploys for code pushes. Use **Manual Deploy → Deploy latest commit** for subsequent code updates. Changes to the Blueprint itself can be synced separately.
+[Render Blueprint](render.yaml) uses the Dockerfile and a health check at `/health`. Automatic deployments are off. After CI succeeds and the PR merges, choose **Manual Deploy → Deploy latest commit** on the service, check the commit SHA in the log and repeat the three demo cases.
 
-To test this branch before a merge, use **New → Web Service**, connect the same repository, choose `mvp/step-3-ship`, Docker, the root Dockerfile and Free. Set the health check to `/health` and turn auto-deploy off. Use only one deployment method.
+[GitHub Actions](.github/workflows/ci.yml) runs the suite and Ruff on pushes and pull requests. Monday at 04:17 UTC the scheduled job also reruns the [deadline boundary test](tests/test_api.py) against a temporary SQLite database. It sends no messages, accesses no live tracker, writes no repository data and deploys nothing. The job has read-only repository access and a ten-minute timeout.
 
 The Dockerfile runs Uvicorn as a non-root user on `0.0.0.0` and reads `PORT` (default 10000). Render supplies `RENDER_EXTERNAL_HOSTNAME`. For another HTTPS proxy, set `FORWARDFILTER_HOST` to one exact DNS hostname without scheme, port or wildcard. This overrides the Render hostname. Without either variable, only localhost and 127.0.0.1 are trusted. Keep the local server on loopback.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    A["Static HTML and JavaScript"] --> B["FastAPI and host validation"]
-    B --> C["Offline parser and profile scoring"]
-    C --> D["Explicit save"]
-    D --> E["SQLite snapshots"]
-    E --> F["Tracker, CSV and deadline digest"]
-    B --> G["Local-only HTTPS metadata preview"]
-```
 
 ## Privacy and limits
 
@@ -58,6 +121,9 @@ flowchart TD
 - **Hosted demo** sends the message and profile to the server. Use fictional inputs only. A random Secure, HttpOnly session cookie selects a separate SQLite file per browser session. This is a demo without accounts or recovery. Clearing the cookie loses access but does not erase the server file. Delete saved entries explicitly. [Free storage is temporary](https://render.com/docs/free) and can disappear on sleep, restart or redeploy. The first request after idle time can be slow.
 - Saved snapshots include extracted fields, sender domain, URL, flags and scores. The app does not save the original message or profile as separate fields. Avoid credentials and private data, including URL tokens. Treat CSV exports as private. Hosted URL previews are disabled.
 - No scraping, automatic applications, or scheduled outreach. Scores use text and domain heuristics plus background link verification; a 403 bot block is reported as unverifiable, not dead. Check the original listing independently.
+- A form title mismatch is a warning. A 404 or network failure can mark the link dead even if the failure is temporary. A matching hostname or job description is not proof of authenticity.
+- Hidden-text checks recognize comments, some explicitly hidden HTML blocks and marked text. They do not render CSS, inspect images or recover text stripped by the clipboard.
+- The verifier checks public destinations on each hop. With a configured proxy the fallback checks DNS separately and relies on that proxy for the actual connection. Treat the service as a demo, not an unrestricted network gateway.
 
 ## API
 
@@ -73,7 +139,7 @@ curl -X POST http://127.0.0.1:8000/analyze \
 | --- | --- |
 | GET /health | Service status |
 | POST /analyze | Offline parser. Omitted profile fields stay unknown. |
-| POST /verify | Analyze, then verify the apply link in the background: SSRF-safe redirect resolution (HTTPS only, public IPs only, no credentials/cookies, max 5 hops, capped body, timeout), final-domain verdict (official / ATS such as Greenhouse, Lever, Workday, SmartRecruiters / lookalike / form-only / shortener / mismatch / dead / unverifiable), and page title/text matched against company, role, job ID and deadline. Returns the analysis plus `link_verification` evidence; dead, lookalike and mismatched links veto to `DO_NOT_APPLY`. The UI runs this automatically after Analyze and shows the evidence. |
+| POST /verify | Analyze, then verify the apply link in the background: redirect resolution with SSRF checks (HTTPS only, public IPs only, no credentials/cookies, max 5 hops, capped body, timeout), final-domain verdict (official / ATS such as Greenhouse, Lever, Workday, SmartRecruiters / lookalike / form-only / shortener / mismatch / dead / unverifiable), and page title/text matched against company, role, job ID and deadline. Returns the analysis plus `link_verification` evidence; dead, lookalike and domain-mismatched links veto to `DO_NOT_APPLY`. The UI runs this automatically after Analyze and shows the evidence. |
 | POST /tracker | Same body as analysis. Recomputes the result and saves a snapshot. Returns 201 or 409 on duplicate. |
 | GET /tracker | Saved rows, newest first |
 | DELETE /tracker/{id} | Removes one row, returning 204 or 404 |
@@ -85,13 +151,4 @@ Either a normalized link or the combination of company and role identifies a dup
 
 The digest understands YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY and dates such as 15 Jan 2027 or 15 January 2027. Unrecognized dates remain visible in the tracker. There are no scheduled messages.
 
-The optional preview contacts the pasted host, which can observe the request. Use public links only. It accepts HTTPS on port 443 with a public IPv4 DNS answer, pins the checked address, rejects redirects and compressed content, and limits HTML to 256 KiB and network time to five seconds. Messaging and LinkedIn domains are blocked. It never logs in, executes page scripts or fetches subresources.
-
-## Check the build
-
-```sh
-pytest -q
-ruff check .
-```
-
-GitHub Actions runs the same commands on pushes and pull requests using Python 3.12. Tests use temporary databases and simulated metadata responses. The TATA reconstruction and synthetic examples are parser regression cases only.
+Both automatic verification and the optional preview contact the pasted host, which can observe the request. Use public links only. The optional preview accepts HTTPS on port 443 with a public IPv4 DNS answer, pins the checked address, rejects redirects and compressed content, and limits HTML to 256 KiB and network time to five seconds. Messaging and LinkedIn domains are blocked. It never logs in, executes page scripts or fetches subresources.

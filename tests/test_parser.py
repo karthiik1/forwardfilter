@@ -1,0 +1,180 @@
+"""Golden contracts: case 1 is reconstructed from the redacted diary; others synthetic."""
+
+import pytest
+
+from parser import parse_forward
+
+
+def test_tata_shortlist_golden():
+    result = parse_forward(
+        "Dear Candidate,\nYou've been shortlisted at TATA, up to ₹15.7 LPA. "
+        "Complete your full profile or HR may cancel.\n"
+        "To Apply Click Here: https://tracking.example/click?id=123",
+        "info@foundjobs.in",
+    )
+    assert result == {
+        "company": "TATA",
+        "company_claimed": "TATA (entity unspecified)",
+        "role": None,
+        "batch": None,
+        "cgpa_cutoff": None,
+        "location": None,
+        "deadline": None,
+        "apply_link": "https://tracking.example/click?id=123",
+        "job_id": None,
+        "sender_domain": "foundjobs.in",
+        "official_domain_match": False,
+        "scam_flags": [
+            "non_official_sender", "no_role_or_job_id", "generic_greeting",
+            "salary_bait", "profile_completion_pressure", "tracking_apply_link",
+        ],
+        "eligibility": "UNKNOWN",
+        "fit_score": 0,
+        "action": "DO_NOT_APPLY",
+    }
+
+
+def test_minimal_requested_tata_case():
+    result = parse_forward(
+        "shortlisted at TATA, up to ₹15.7 LPA, complete your full profile",
+        "info@foundjobs.in",
+    )
+    assert result["fit_score"] == 0
+    assert result["action"] == "DO_NOT_APPLY"
+    assert len(result["scam_flags"]) >= 4
+
+
+GOOD = """Company: TCS
+Role: Java Developer Intern
+Eligible batch: 2027
+Minimum CGPA: 8.5
+Location: Hyderabad
+Deadline: 15 January 2027
+Job ID: TCS-123
+Apply: https://careers.tcs.com/jobs/123
+Skills: Java, Spring Boot
+"""
+
+
+def test_verified_style_forward_golden():
+    assert parse_forward(GOOD, "recruitment@careers.tcs.com") == {
+        "company": "TCS",
+        "company_claimed": "TCS",
+        "role": "Java Developer Intern",
+        "batch": [2027],
+        "cgpa_cutoff": 8.5,
+        "location": "Hyderabad",
+        "deadline": "15 January 2027",
+        "apply_link": "https://careers.tcs.com/jobs/123",
+        "job_id": "TCS-123",
+        "sender_domain": "careers.tcs.com",
+        "official_domain_match": True,
+        "scam_flags": [],
+        "eligibility": "ELIGIBLE",
+        "fit_score": 100,
+        "action": "CONSIDER_APPLY",
+    }
+
+
+@pytest.mark.parametrize("old,new", [("2027\nMinimum", "2026\nMinimum"),
+                                     ("8.5", "9.0")])
+def test_ineligible_overrides_skill_fit(old, new):
+    result = parse_forward(GOOD.replace(old, new), "tcs.com")
+    assert result["eligibility"] == "INELIGIBLE"
+    assert result["fit_score"] == 0
+    assert result["action"] == "DO_NOT_APPLY"
+
+
+def test_multiple_batches_and_exact_cutoff():
+    result = parse_forward(GOOD.replace("2027\nMinimum", "2026/2027\nMinimum")
+                           .replace("8.5", "8.75"), "TCS.COM")
+    assert result["batch"] == [2026, 2027]
+    assert result["eligibility"] == "ELIGIBLE"
+    assert result["fit_score"] == 100
+
+
+@pytest.mark.parametrize("domain", ["tcs.com.evil.example", "fake-tcs.com", "gmail.com"])
+def test_sender_suffix_spoof(domain):
+    result = parse_forward(GOOD, domain)
+    assert result["official_domain_match"] is False
+    assert "non_official_sender" in result["scam_flags"]
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_optional_sender_is_unknown_not_nonofficial():
+    result = parse_forward(GOOD)
+    assert result["sender_domain"] is None
+    assert result["official_domain_match"] is None
+    assert "non_official_sender" not in result["scam_flags"]
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_fee_pressure_blocks_even_perfect_fit():
+    result = parse_forward(GOOD + "\nPay a registration fee of ₹500.", "tcs.com")
+    assert "fee_pressure" in result["scam_flags"]
+    assert result["fit_score"] == 0
+    assert result["action"] == "DO_NOT_APPLY"
+
+
+def test_no_fee_statement_not_flagged():
+    result = parse_forward(GOOD + "\nNo registration fee required.", "tcs.com")
+    assert "fee_pressure" not in result["scam_flags"]
+
+
+def test_tracking_link_and_preferred_apply_url():
+    result = parse_forward(GOOD.replace(
+        "Apply: https://careers.tcs.com/jobs/123",
+        "Website: https://www.tcs.com\nApply: https://careers.tcs.com/jobs/123?utm_source=mail"
+    ), "tcs.com")
+    assert result["apply_link"] == "https://careers.tcs.com/jobs/123?utm_source=mail"
+    assert "tracking_apply_link" in result["scam_flags"]
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_missing_fields_and_unknown_company():
+    result = parse_forward("Company: Example Labs\nRole: Python AI Intern")
+    assert result["company"] == "Example Labs"
+    assert result["role"] == "Python AI Intern"
+    assert result["batch"] is result["cgpa_cutoff"] is None
+    assert result["eligibility"] == "UNKNOWN"
+    assert result["fit_score"] == 40
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_empty_text():
+    result = parse_forward(" ")
+    assert result["company"] is None
+    assert result["fit_score"] == 0
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_no_substring_skill_matches():
+    result = parse_forward(GOOD.replace("Java Developer Intern", "Sales Intern")
+                           .replace("Java, Spring Boot", "JavaScript, email"), "tcs.com")
+    assert result["fit_score"] == 60
+    assert result["action"] == "VERIFY_FIRST"
+
+
+def test_forward_unlabelled_batch_cgpa_deadline_and_role():
+    result = parse_forward(
+        "TCS is hiring for Software Engineer Intern\n2027 batch only\n"
+        "CGPA 8.0+\nWork location: Pune\nApply by: 31 Jan 2027\n"
+        "Apply now: https://careers.tcs.com/job/1\nSkills: Python, AI",
+        "tcs.com",
+    )
+    assert (result["company"], result["role"], result["batch"], result["cgpa_cutoff"]) == (
+        "TCS", "Software Engineer Intern", [2027], 8.0)
+    assert result["deadline"] == "31 Jan 2027"
+    assert result["location"] == "Pune"
+    assert result["fit_score"] == 100
+
+
+def test_regular_salary_for_named_role_not_bait():
+    result = parse_forward(GOOD + "\nSalary: up to ₹15.7 LPA", "tcs.com")
+    assert "salary_bait" not in result["scam_flags"]
+
+
+def test_job_id_without_role_does_not_trigger_missing_both():
+    result = parse_forward("Company: TCS\nJob ID: ABC-123", "tcs.com")
+    assert "no_role_or_job_id" not in result["scam_flags"]
+    assert result["action"] == "VERIFY_FIRST"

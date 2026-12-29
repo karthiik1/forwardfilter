@@ -21,6 +21,7 @@ def test_tata_shortlist_golden():
         "location": None,
         "deadline": None,
         "apply_link": "https://tracking.example/click?id=123",
+        "all_links": ["https://tracking.example/click?id=123"],
         "job_id": None,
         "sender_domain": "foundjobs.in",
         "official_domain_match": False,
@@ -66,6 +67,7 @@ def test_verified_style_forward_golden():
         "location": "Hyderabad",
         "deadline": "15 January 2027",
         "apply_link": "https://careers.tcs.com/jobs/123",
+        "all_links": ["https://careers.tcs.com/jobs/123"],
         "job_id": "TCS-123",
         "sender_domain": "careers.tcs.com",
         "official_domain_match": True,
@@ -182,7 +184,8 @@ def test_job_id_without_role_does_not_trigger_missing_both():
 
 @pytest.mark.parametrize("host,flags,action", [
     ("Careers.TCS.com", [], "CONSIDER_APPLY"),
-    ("careers.tcs.com.evil.example", ["apply_domain_mismatch"], "VERIFY_FIRST"),
+    ("careers.tcs.com.evil.example",
+     ["apply_domain_mismatch", "lookalike_domain"], "DO_NOT_APPLY"),
     ("careers.tcs.com@jobs.example", ["apply_domain_mismatch"], "VERIFY_FIRST"),
 ])
 def test_apply_host_independent_of_sender(host, flags, action):
@@ -197,7 +200,8 @@ def test_apply_host_independent_of_sender(host, flags, action):
 def test_fake_fee_link_veto():
     text = GOOD.replace("careers.tcs.com", "fake-tcs.example")
     result = parse_forward(text + "Pay a registration fee of ₹500.", "tcs.com")
-    assert result["scam_flags"] == ["fee_pressure", "apply_domain_mismatch"]
+    assert result["scam_flags"] == [
+        "fee_pressure", "apply_domain_mismatch", "lookalike_domain"]
     assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
 
 

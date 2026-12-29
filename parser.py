@@ -6,6 +6,7 @@ Missing eligibility fields remain unknown. Actions are advice, not operations.
 
 import re
 from dataclasses import dataclass
+from datetime import date, datetime
 from email.utils import parseaddr
 from urllib.parse import parse_qsl, urlsplit
 
@@ -24,6 +25,10 @@ _OFFICIAL_DOMAINS = {
 _FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
               "rediffmail.com"}
 _SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "cutt.ly", "goo.gl"}
+OFFICIAL_DOMAINS = _OFFICIAL_DOMAINS
+SHORTENERS = _SHORTENERS
+FREE_MAIL = _FREE_MAIL
+_FORM_HOSTS = {"forms.gle", "typeform.com", "forms.office.com"}
 
 
 @dataclass(frozen=True)
@@ -192,6 +197,51 @@ def _apply_domain_mismatch(company, link):
     return not any(_domain_matches(host, root) for root in domains)
 
 
+def _host(url):
+    try:
+        return (urlsplit(url).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return ""
+
+
+def _lookalike(company, host):
+    """Host trades on the company name but is not its official domain."""
+    if not company or not host:
+        return False
+    domains = _OFFICIAL_DOMAINS.get(company.casefold())
+    if not domains or any(_domain_matches(host, root) for root in domains):
+        return False
+    token = re.sub(r"[^a-z0-9]", "", company.casefold())
+    squashed = re.sub(r"[^a-z0-9]", "", host)
+    return len(token) >= 3 and token in squashed
+
+
+def _deadline_date(value):
+    if not value:
+        return None
+    value = value.strip().strip(".,")
+    for fmt in ("%d %B %Y", "%d %b %Y", "%B %d, %Y", "%b %d, %Y",
+                "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    match = re.search(r"(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})", value)
+    if match:
+        for fmt in ("%d %B %Y", "%d %b %Y"):
+            try:
+                return datetime.strptime(" ".join(match.groups()), fmt).date()
+            except ValueError:
+                continue
+    return None
+
+
+def all_links(text):
+    return list(dict.fromkeys(
+        url.rstrip(".,;!)]}") for url in _URL.findall(text)))
+
+
+
 def parse_forward(
     text: str, sender_domain: str | None = None, *, profile: Profile = _DEFAULT_PROFILE
 ) -> dict:
@@ -207,6 +257,8 @@ def parse_forward(
     text = re.sub(r"(?m)^\s*(?:>\s*)+", "", text)
     text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
     text = re.sub(r"(?m)^\s*\*([^*\n]+)\*", r"\1", text)
+    # WhatsApp forwards lead lines with emoji/symbols: "👉 Role: ...".
+    text = re.sub(r"(?m)^[^\w\n]+(?=[A-Za-z])", "", text)
     company = _company(text)
     role = _role(text)
     batch = _batches(text)
@@ -226,20 +278,40 @@ def parse_forward(
     if re.search(r"(?im)^\s*(?:dear|hello|hi)\s+(?:candidate|applicant|job seeker|"
                  r"student|friend|sir/madam)\b", text):
         flags.append("generic_greeting")
-    if not role and re.search(r"(?i)\b(?:up\s*to\s*)?(?:₹|rs\.?\s*|inr\s*)?"
-                              r"\d+(?:\.\d+)?\s*(?:lpa|lakhs?\s*(?:p\.?a\.?|per annum))\b",
-                              text):
+    salary = re.search(r"(?i)\b(?:up\s*to\s*)?(?:₹|rs\.?\s*|inr\s*)?"
+                       r"(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?\s*(?:p\.?a\.?|per annum))\b",
+                       text)
+    if salary and (not role or float(salary.group(1)) >= 30):
         flags.append("salary_bait")
+    if re.search(r"(?i)\b(?:urgent(?:ly)?|hurry|only\s+\d+\s+(?:seats?|slots?|openings?)"
+                 r"(?:\s+left)?|apply\s+within\s+\d+\s*(?:hours?|hrs?|minutes?)"
+                 r"|last\s+chance\s+today)\b", text):
+        flags.append("urgency_pressure")
+    deadline_day = _deadline_date(deadline)
+    if deadline_day and deadline_day < date.today():
+        flags.append("deadline_passed")
     if re.search(r"(?i)\b(?:complete|update|fill(?:\s+out)?)\s+(?:your\s+)?"
                  r"(?:full\s+)?profile\b", text):
         flags.append("profile_completion_pressure")
     if _fee_pressure(text):
         flags.append("fee_pressure")
+    links = all_links(text)
     # Avoid counting the same link twice toward the veto threshold.
     if _tracking_link(link):
         flags.append("tracking_apply_link")
     elif _apply_domain_mismatch(company, link):
         flags.append("apply_domain_mismatch")
+    if link and _lookalike(company, _host(link)):
+        flags.append("lookalike_domain")
+    if link and (_host(link) in _FORM_HOSTS
+                 or (_host(link) == "docs.google.com" and "/forms" in link)):
+        flags.append("form_only_link")
+    others = [u for u in links if u != link]
+    if others and any(
+        _tracking_link(u) or _lookalike(company, _host(u))
+        or _apply_domain_mismatch(company, u) for u in others
+    ):
+        flags.append("conflicting_links")
 
     batch_ok = None if batch is None or profile.batch is None else profile.batch in batch
     cgpa_ok = None if cgpa is None or profile.cgpa is None else profile.cgpa >= cgpa
@@ -254,7 +326,9 @@ def parse_forward(
         for skill in profile.skills if skill.strip()
     )
     score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
-    veto = (eligibility == "INELIGIBLE" or "fee_pressure" in flags or len(flags) >= 4
+    veto = (eligibility == "INELIGIBLE" or "fee_pressure" in flags
+            or "lookalike_domain" in flags or "deadline_passed" in flags
+            or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))
     if veto:
         score = 0
@@ -274,6 +348,7 @@ def parse_forward(
         "location": location,
         "deadline": deadline,
         "apply_link": link,
+        "all_links": links,
         "job_id": job_id,
         "sender_domain": sender,
         "official_domain_match": official,

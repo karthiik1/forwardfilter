@@ -10,6 +10,10 @@ Save a listing to catch reposts, check deadlines or export a CSV. You decide whe
 
 ## 60-second demo
 
+[Watch the screenshot loop](docs/assets/demo.svg) · [50-forward evaluation](eval/EVAL_REPORT.md) · MP4 upload pending.
+
+On the same 50 labeled examples, the live baseline scored 43/50 and the tuned parser scored 50/50 locally. The seven misses became regression tests. This score measures the decision to block a forward, with VERIFY_FIRST counted as unblocked.
+
 Use fictional data. Analyze sends the forward to the server and checks the application URL. Each sample replaces the form, including the profile.
 
 | Time | Clicks | What to show |

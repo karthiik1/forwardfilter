@@ -183,3 +183,64 @@ async def test_preview_limits(client, monkeypatch, status, expected):
     monkeypatch.setattr(metadata.aiohttp.ClientSession, "get", get)
     result = await client.post("/metadata", json={"url": "https://jobs.example/open"})
     assert result.status_code == expected
+
+
+@pytest.mark.parametrize("path", ["/analyze", "/verify"])
+async def test_bad_input_is_friendly_json(client, path):
+    response = await client.post(path, json={"text": "", "profile": {"cgpa": 15}})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Check the message and profile fields and try again."}
+
+
+async def test_internal_error_hides_exception(tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("private text")
+
+    monkeypatch.setattr("app.parse_forward", broken)
+    transport = httpx.ASGITransport(app=create_app(tmp_path / "test.db"), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as c:
+        response = await c.post("/analyze", json=GOOD)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Server temporarily unavailable. Please try again."}
+
+
+async def test_analyze_retries_transient_failures_only(client):
+    """Run the actual page request helper with simulated proxy and network failures."""
+    import asyncio
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js required for browser helper test")
+    page = (await client.get("/")).text
+    helper = page[page.index("async function request("):page.index("let last")]
+    script = helper + """
+const assert = require('node:assert/strict')
+global.setTimeout = (fn, ms) => { if(ms < 10000) fn() }
+let hits = 0
+const html = status => new Response('<html>Waking</html>', {status})
+async function check() {
+  for (const status of [200, 502, 503, 504, 'timeout']) {
+    hits = 0
+    global.fetch = async () => {
+      if (++hits === 3) return Response.json({fit_score: 100})
+      if (status === 'timeout') throw new DOMException('timeout','AbortError')
+      return html(status)
+    }
+    assert.equal((await request('/analyze', {})).fit_score, 100)
+    assert.equal(hits, 3)
+  }
+  hits = 0
+  global.fetch = async () => { hits++; return html(503) }
+  await assert.rejects(request('/analyze', {}), /try again/i)
+  assert.equal(hits, 3)
+  await assert.rejects(request('/tracker', {}), /try again/i)
+  assert.equal(hits, 4)
+  global.fetch = async () => { hits++; return Response.json({detail:'Invalid'}, {status:422}) }
+  await assert.rejects(request('/analyze', {}), /Invalid/)
+  assert.equal(hits, 5)
+}
+check().catch(err => { console.error(err); process.exitCode = 1 })
+"""
+    await asyncio.to_thread(subprocess.run, [node, "-e", script], check=True, timeout=10)

@@ -52,7 +52,7 @@ async def test_profile_and_link(client):
     other = await analyze(profile=GOOD["profile"] | {"batch": 2026})
     assert (other["eligibility"], other["fit_score"]) == ("INELIGIBLE", 0)
     fake = await analyze(text=GOOD["text"].replace("tcs.com", "tcs.com.fake.example"))
-    assert fake["action"] == "VERIFY_FIRST"
+    assert fake["action"] == "DO_NOT_APPLY"
     assert "apply_domain_mismatch" in fake["scam_flags"]
     tata = await analyze(
         text="Dear Candidate, shortlisted at TATA, up to ₹15.7 LPA, complete your full profile"

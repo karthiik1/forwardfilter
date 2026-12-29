@@ -162,3 +162,22 @@ All checks passed!
 AnyIO 4.14.2 imports the deprecated pytest CallSpec2 alias. The warning is visible and does not affect the results.
 
 **Decisions and limits.** Single-user loopback only. Unknown profile details remain blank. A normalized URL or complete company and role pair blocks duplicates, so distinct openings with identical titles may collide. Digest dates use server-local days. Preview is opt-in, HTTPS only, public IPv4, five seconds and 256 KiB, without redirects, credentials or compressed HTML. Live remote behavior was simulated. See README.md for setup, endpoint contracts and limitations.
+
+
+## Step 4 — Edge cases and background link verification (2026-12-29)
+
+Muse implemented the patch and reported the original manual checks. The comparisons below use its recorded baseline and the regression cases in `tests/test_verify.py`. Page responses in these tests are simulated.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Expired deadline, pressure and high salary | Muse reported 100, `CONSIDER_APPLY` | `deadline_passed`, `urgency_pressure` and `salary_bait` give 0, `DO_NOT_APPLY` |
+| Official link plus a second fake link | Second link ignored | `conflicting_links` gives `VERIFY_FIRST` |
+| Emoji-led WhatsApp message | Company and role missed | Extracts TCS, Java Intern, 2027 and 8.0 CGPA |
+| Short link to a lookalike | Optional metadata preview refused redirects | `POST /verify` records 302 → 200, flags the lookalike and gives 0, `DO_NOT_APPLY` |
+| Page evidence | Preview showed title and description without comparing details | The panel shows matches and mismatches. An official 403 gives `VERIFY_FIRST`, while a dead link gives `DO_NOT_APPLY` |
+
+Muse also reported a TCS 403, a blocked lookalike, a Greenhouse 301 → 302 → 404, a GitLab Greenhouse company match, a mismatched page and a blocked localhost request. Codex did not repeat these live checks.
+
+**Model and effort.** Codex (GPT-6 family) applied the patch, checked the regression cases, ran pytest and Ruff, and handled GitHub integration. The requested Astra / Medium setting fits routine integration and regression review. The runtime does not expose the exact variant or effort setting for verification. Muse’s effort setting was not recorded.
+
+**Local checks.** Python 3.12 with pinned dependencies. `pytest -q` reported 63 passed and `ruff check .` reported All checks passed!

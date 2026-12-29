@@ -22,10 +22,10 @@ Paste a job forward or URL; ForwardFilter parses it, dedupes it, checks eligibil
 - Goal: architecture diagram, data model, API contract, AGENTS.md. Status: AGENTS.md and PLAN.md drafted Day 1; diagram/API contract next.
 
 ### Stage 3 — Build
-- Goal: parser, eligibility engine, API, UI in small commits/PRs. Status: not started; parser v1 test-first is next.
+- Goal: parser, eligibility engine, API, UI in small commits/PRs. Status: parser v1 implemented test-first on the feature branch — see entry below. API/UI remain pending.
 
 ### Stage 4 — Test
-- Goal: golden tests on 20 forwards, eligibility edge cases, API tests. Status: golden case #1 defined in evidence/01-understand.md.
+- Goal: golden tests on 20 forwards, eligibility edge cases, API tests. Status: 19 parser tests passed; 1 redacted real-sample reconstruction plus synthetic fixtures. The 20-real-forward target and API tests remain pending.
 
 ### Stage 5 — Review
 - Goal: PR review, security pass (SSRF on URL fetch, input sanitization), refactor. Status: pending first code PR.
@@ -46,11 +46,44 @@ For each stage as work lands, record: goal, Codex capability, model + effort + w
 |---|---|---|---|---|---|---|
 | 2026-12-29 | 1 Understand / planning | Codex (planning session) | Medium | Synthesis of real sample + scope lock; not architecture/hard debug | PLAN.md, Sample #1 golden case, MVP frozen | evidence/01-understand.md |
 
+| 2026-12-29 | 3 Build / 4 Test — MVP step 1 | GPT-6.2 Sol | Medium | Normal parser implementation, test-first verification and review; no architecture, hard debugging or security design requiring High; not Instant | 19 pytest cases passed; Ruff clean | [Tests](https://github.com/karthiik1/forwardfilter/commit/957dd62db16ec4cd5bd0b478ba78e8495b9934bd), [Parser](https://github.com/karthiik1/forwardfilter/commit/dc266a0) |
+
 ## Metrics
-Tests: 0 yet (golden case #1 defined) | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
+Tests: 19 passed (parser only) | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
 
 ## Failures & fixes
 - AGENTS.md was first committed nested as AGENTS.md/AGENTS.md via the web editor path handling; corrected to root AGENTS.md and nested copy removed (see commit history). Lesson: verify file list at repo root after every web-editor commit.
 
 ## What Codex did NOT do
 Decisions kept human: problem choice, eligibility rules, scope cuts, final review, and whether to apply to any job. The tool advises; it never auto-applies.
+
+## Step 1 — Parser v1 (2026-12-29)
+
+- **Goal / prompt:** Parse pasted job forwards and optional sender domain, extract job fields, flag suspicious patterns, and score a 2027 / 8.75 CGPA / Java-Spring / Python-AI profile. Required TATA case: zero score, DO_NOT_APPLY, at least four flags. Parser and tests only.
+- **Model:** GPT-6.2 Sol; **reasoning effort:** Medium, per builder's specified session setting. Medium is appropriate for a normal deterministic parser build, test and review; High reserved for architecture, hard debugging or security work. Not Instant.
+- **Capabilities used and why:**
+  - GitHub connector: read repository metadata, tree, agent rules, plan, evidence and real golden sample; verify the published file content byte-for-byte. Branch/file writes returned HTTP 403, so no integration permission was changed.
+  - Codex workspace shell/Python: reconstruct the verified repository snapshot locally, author pytest golden cases before the parser, run the failing baseline and full suite, inspect output and review scope.
+  - Git: separate test-first and implementation commits locally; verify blob hashes and preserve change boundaries.
+  - pytest: reproducible golden and parameterized regression tests. Ruff: lint the scoped Python files; corrected four regex alias warnings and reran lint.
+  - Browser plugin: use the authenticated GitHub web editor to create a feature branch and publish separate commits after the connector denied writes; check repository root paths after commits. No new credentials or permissions requested.
+  - Discord not used: no design doubt warranted external outreach. No other plugins were needed for this offline parser scope.
+- **Decision / human judgment:** The profile and no-auto-apply scope are builder-specified. Proposed scoring: 30 points exact batch eligibility, 30 CGPA eligibility, 40 any positive profile skill match; unknowns zero. Ineligible or scam veto forces zero. Fee pressure, four or more flags, or non-official sender plus profile pressure veto. Other flags, incomplete eligibility, unknown sender, missing role/link or no skills prompt VERIFY_FIRST; clean aligned entries CONSIDER_APPLY. These are heuristic advisory labels, not verification or proof of fraud.
+- **Limitations:** Company domain allowlist is deliberately small and offline; domain comparison does not authenticate sender or link. Dates remain verbatim, no expiry check yet. Regex rules can miss novel or ambiguous text. Only one documented real sample (redacted reconstruction; synthetic URL), all additional fixtures synthetic. No network requests, fetching, scraping, credentials, auto-applying, or later-step features in the parser.
+- **Test-first evidence:** initial full pytest stopped at collection with ModuleNotFoundError (parser not created yet). First commit: [golden tests](https://github.com/karthiik1/forwardfilter/commit/957dd62db16ec4cd5bd0b478ba78e8495b9934bd). Second: [parser implementation](https://github.com/karthiik1/forwardfilter/commit/dc266a0). Both remote blobs compared byte-for-byte with the tested local files.
+- **Full suite and lint:** Python 3.12.16, pytest 9.2.0; pytest plugin autoload disabled to avoid unrelated environment plugins; installed test and lint dependencies outside the repo. Commands from repo root (ordinary environment with tools installed):
+
+  ```sh
+  python -m pytest
+  python -m ruff check parser.py tests
+  ```
+
+  ```text
+  collected 19 items
+  tests/test_parser.py ................... [100%]
+  ============================== 19 passed in 0.04s ==============================
+  All checks passed!
+  ```
+
+- **Mandatory TATA check:** minimal supplied text returned exactly four flags (non_official_sender, no_role_or_job_id, salary_bait, profile_completion_pressure), fit_score 0, DO_NOT_APPLY. Full diary reconstruction returned six flags (adds generic_greeting and tracking_apply_link).
+- **Proof:** [MVP step 1 branch](https://github.com/karthiik1/forwardfilter/tree/mvp/step-1-parser). No merge into main; review before merging. Remaining stages not started in this task.

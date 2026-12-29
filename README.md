@@ -57,7 +57,7 @@ flowchart TD
 - **Local** uses one unauthenticated tracker. Set `FORWARDFILTER_DB` before startup to override `forwardfilter.sqlite3`. Anyone with access to this service can read or delete its rows.
 - **Hosted demo** sends the message and profile to the server. Use fictional inputs only. A random Secure, HttpOnly session cookie selects a separate SQLite file per browser session. This is a demo without accounts or recovery. Clearing the cookie loses access but does not erase the server file. Delete saved entries explicitly. [Free storage is temporary](https://render.com/docs/free) and can disappear on sleep, restart or redeploy. The first request after idle time can be slow.
 - Saved snapshots include extracted fields, sender domain, URL, flags and scores. The app does not save the original message or profile as separate fields. Avoid credentials and private data, including URL tokens. Treat CSV exports as private. Hosted URL previews are disabled.
-- No scraping, automatic applications, or scheduled outreach. Scores use text and domain heuristics. Check the original listing independently.
+- No scraping, automatic applications, or scheduled outreach. Scores use text and domain heuristics plus background link verification; a 403 bot block is reported as unverifiable, not dead. Check the original listing independently.
 
 ## API
 
@@ -73,6 +73,7 @@ curl -X POST http://127.0.0.1:8000/analyze \
 | --- | --- |
 | GET /health | Service status |
 | POST /analyze | Offline parser. Omitted profile fields stay unknown. |
+| POST /verify | Analyze, then verify the apply link in the background: SSRF-safe redirect resolution (HTTPS only, public IPs only, no credentials/cookies, max 5 hops, capped body, timeout), final-domain verdict (official / ATS such as Greenhouse, Lever, Workday, SmartRecruiters / lookalike / form-only / shortener / mismatch / dead / unverifiable), and page title/text matched against company, role, job ID and deadline. Returns the analysis plus `link_verification` evidence; dead, lookalike and mismatched links veto to `DO_NOT_APPLY`. The UI runs this automatically after Analyze and shows the evidence. |
 | POST /tracker | Same body as analysis. Recomputes the result and saves a snapshot. Returns 201 or 409 on duplicate. |
 | GET /tracker | Saved rows, newest first |
 | DELETE /tracker/{id} | Removes one row, returning 204 or 404 |

@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from metadata import preview
 from parser import Profile, parse_forward
 from tracker import Tracker, export
+from verify import apply_verification, verify_link
 
 
 class Input(BaseModel):
@@ -113,6 +114,18 @@ def create_app(path=None):
     @api.post("/analyze")
     def analyze(body: Forward):
         return body.analyze()
+
+    @api.post("/verify")
+    async def verify(body: Forward):
+        """Analyze, then verify the apply link in the background.
+
+        Resolves redirects SSRF-safely, classifies the final domain
+        (official/ATS/lookalike/form/shortener/mismatch/dead) and matches
+        page title/text against the forward's company/role/job ID.
+        """
+        analysis = body.analyze()
+        evidence = await verify_link(analysis)
+        return apply_verification(analysis, evidence)
 
     @api.post("/metadata")
     async def metadata(body: Link):

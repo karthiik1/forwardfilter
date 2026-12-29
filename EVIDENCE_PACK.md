@@ -2,9 +2,23 @@
 
 **Kumar Karthik Malla** · [Live demo](https://forwardfilter.onrender.com/) · [60-second walkthrough](README.md#60-second-demo) · [CI history](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
 
-## Release evidence · 29 December 2026
+## Step 9 · Evaluation and release
 
-**87/87 tests passed**, Ruff clean on PR #7 and its main merge. The deployed runtime is [131f908](https://github.com/karthiik1/forwardfilter/commit/131f908252b25848c1ceeb3866fffa0c49bede1f). The evidence and scheduling branch changes no application code. Its [PR lookup](https://github.com/karthiik1/forwardfilter/pulls?q=is%3Apr+head%3Adocs%2Fjudging-evidence) and CI history provide the final review trail without predicting a merge SHA.
+The live baseline returned 50 decisions. Cases 35, 36, 39, 40, 42, 48 and 49 escaped the block rule. The [regression tests](tests/test_eval_tuning.py) cover those misses and protect the startup case. The [report](eval/EVAL_REPORT.md) describes the labels and scoring. The same examples informed the fixes, so this score cannot estimate performance on unseen messages.
+
+| Stage | Runtime and effort | Why |
+|---|---|---|
+| Understand and plan | GPT-6 Codex, effort unavailable | Check PR #8, inspect the supplied patch and reproduce the baseline. |
+| Build | GPT-6 Codex, effort unavailable | Apply the supplied changes and compare GitHub files with the local patch. |
+| Test and review | GPT-6 Codex, effort unavailable | Run pytest and Ruff, check the seven misses and count only valid decisions. |
+| Document | GPT-6 Codex, effort unavailable | Separate live evidence from local results and disclose the pending MP4 upload. |
+| Ship and automate | GPT-6 Codex, effort unavailable | Check GitHub Actions, verify Render responses and prepare the release. |
+
+Karthik requested 6.3 Astra Medium. The session identified Codex based on GPT-6. It exposed no model or effort selector and no verifiable effort setting. The supplied patch predates this session.
+
+## Earlier release evidence · 29 December 2026
+
+**87/87 tests passed**, Ruff clean on PR #7 and its main merge. The previously deployed runtime was [131f908](https://github.com/karthiik1/forwardfilter/commit/131f908252b25848c1ceeb3866fffa0c49bede1f). The evidence and scheduling branch changes no application code. Its [PR lookup](https://github.com/karthiik1/forwardfilter/pulls?q=is%3Apr+head%3Adocs%2Fjudging-evidence) and CI history provide the final review trail without predicting a merge SHA.
 
 | PR | Merge | Output |
 |---|---|---|

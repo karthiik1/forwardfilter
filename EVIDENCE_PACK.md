@@ -2,6 +2,50 @@
 
 **Kumar Karthik Malla** · [Live demo](https://forwardfilter.onrender.com/) · [60-second walkthrough](README.md#60-second-demo) · [CI history](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
 
+## Mixed-language and screenshot release · 29 December 2026
+
+[Live app](https://forwardfilter.onrender.com/) · [Evaluation](eval/HELDOUT_REPORT.md) · [Submission preview](SUBMISSION_PREVIEW.md) · [SVG demo](docs/assets/demo.svg)
+
+### Lifecycle and model record
+
+The runtime identified Codex as GPT-6 based. Neither the precise model variant nor the reasoning-effort setting was exposed. The reasons below describe the work assigned to the available runtime. They do not imply verified model switches.
+
+| Stage | Model family | Effort | Why and evidence |
+|---|---|---|---|
+| Understand | GPT-6 / Codex | Unknown | Inspect parser, scoring convention and Render limits before changing behavior. |
+| Plan | GPT-6 / Codex | Unknown | Freeze 25 legitimate and 25 risky examples before scoring to preserve a first-use result. |
+| Build | GPT-6 / Codex | Unknown | Use installed Tesseract language data, bounded grayscale input and explicit review to avoid a paid OCR dependency. |
+| Test | GPT-6 / Codex | Unknown | Replay both datasets and use real Tesseract on generated images to catch integration failures. |
+| Review | GPT-6 / Codex | Unknown | Inspect false positives and missed demands, verify pushed files against local copies and correct three Ruff findings. |
+| Document | GPT-6 / Codex | Unknown | Separate first-use results from regression results and document screenshot privacy and replay. |
+| Ship | GPT-6 / Codex | Unknown | Merge after both checks passed, deploy the application commit through Render and verify the public UI. |
+| Automate | GPT-6 / Codex | Unknown | Run both datasets, generated PNG cases and Ruff on pushes and pull requests using GitHub Actions. |
+
+### Change history and results
+
+Earlier stages and PRs #1–9 appear below. [#10](https://github.com/karthiik1/forwardfilter/pull/10) recorded v1.0. [#11](https://github.com/karthiik1/forwardfilter/pull/11) froze the examples at merge `2e9b793`. [#12](https://github.com/karthiik1/forwardfilter/pull/12) shipped parser, OCR, tests and CI at `0438c5b`. [#13](https://github.com/karthiik1/forwardfilter/pull/13) contains this report and preview.
+
+| Parser run | Before | After |
+|---|---|---|
+| First unseen set | 30/50, FP 1, FN 19 | 50/50, FP 0, FN 0 |
+| Original regression set | 50/50, FP 0, FN 0 | 50/50, FP 0, FN 0 |
+
+[Main CI](https://github.com/karthiik1/forwardfilter/actions/runs/52567773889) passed 129 tests and Ruff. [Test cases](tests/test_mixed.py) cover Romanized and native Telugu and Hindi, application links, money and credential demands, denials, invalid raster sizes and blank images. Only the first 30/50 is unseen performance. Both sets now serve as regression checks.
+
+### Production checks at 0438c5b
+
+Render reported a successful deployment. Three synthetic PNGs were pasted into the live form. Tesseract ran inside the app service. No tracker entries were saved.
+
+| Input | Observed outcome |
+|---|---|
+| Java Intern, batch 2027, CGPA 7.5 | Extracted all three fields. Added a Telugu deadline in the editable message before analyzing. VERIFY_FIRST. |
+| Pay registration fee 900 | English + Telugu mode returned the text. DO_NOT_APPLY with payment_request. |
+| Ventane apply cheyandi / Deposit kattandi | Both lines extracted. DO_NOT_APPLY with urgency_pressure and payment_request. |
+| Typed native Telugu with చివరి తేదీ 13/07/2029 and డిపాజిట్ కట్టండి | Deadline displayed correctly. Urgency and payment flagged. |
+| Typed native Hindi with अंतिम तिथि 14/08/2029 and शुल्क जमा करें | Deadline displayed correctly. DO_NOT_APPLY with urgency and payment flags. |
+
+Image paste exercised the shared OCR path. Chrome file access blocked the MP4 chooser, so the release retains the SVG. The generated OCR examples use Latin characters. Native-script parsing and native-script image recognition are distinct capabilities. These checks do not measure recognition accuracy across fonts, scripts or noisy phone captures.
+
 ## Step 9 · Evaluation and release
 
 **Live regression check · 29 December 2026**

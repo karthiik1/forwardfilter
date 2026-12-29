@@ -83,6 +83,15 @@ footer{padding:0 0 40px;color:var(--muted);font-size:13px}
 <button type="button" id="hidden">Hidden-text sample</button>
 </div>
 <output id="exampleLabel" aria-live="polite"></output>
+<fieldset style="margin:12px 0;border:1px solid #b9cac5;border-radius:10px;padding:12px">
+<legend>Read a screenshot</legend>
+<small>Choose a language, then upload or paste an image here. Grayscale pixels go to this server for Tesseract OCR. No external OCR service or image storage. Remove private information first.</small>
+<label>Text language <select id="ocrLang">
+<option value="eng">English / Romanized</option><option value="eng+tel">English + తెలుగు</option>
+<option value="eng+hin">English + हिन्दी</option></select></label>
+<label>Screenshot<input type="file" id="shot" accept="image/png,image/jpeg,image/webp"></label>
+<small id="ocrNote" role="status">PNG, JPG or WebP up to 8 MB. Review the editable message before analyzing.</small>
+</fieldset>
 <label>Forwarded message<textarea id="text" required maxlength="12000" placeholder="Paste the original message or a job URL here…"></textarea></label>
 <label>Sender email or domain (optional)<input id="sender" maxlength="320" placeholder="recruitment@example.com"></label>
 <div class="fields">
@@ -221,6 +230,7 @@ const warnings = {
   urgency_pressure:'Pressure to act quickly', payment_request:'Payment requested',
   apply_domain_mismatch:'Unrecognized application site', lookalike_domain:'Imitation company domain',
   conflicting_links:'Conflicting application links', link_dead:'Link could not be reached',
+  credential_request:'Request for a secret or redemption code',
   form_only_link:'Form without employer verification', link_details_mismatch:'Page details do not match',
   no_role_or_job_id:'Missing role and job ID', no_apply_link:'No application link',
   tracking_apply_link:'Shortened or tracking link', deadline_passed:'Application deadline has passed',
@@ -359,6 +369,63 @@ el('lookup').onsubmit = async event => {
   } catch (e) { el('preview').textContent = e.message }
 }
 refresh()
+let scan = 0
+async function readShot(file) {
+  const id = ++scan, field = el('text'), note = el('ocrNote')
+  const lang = el('ocrLang').value
+  const before = field.value
+  let bitmap
+  try {
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8388608)
+      throw Error('Choose a PNG, JPG or WebP up to 8 MB.')
+    note.textContent = 'Reading screenshot…'
+    bitmap = await createImageBitmap(file)
+    const w = bitmap.width, h = bitmap.height
+    const scale = Math.min(2, 2400 / Math.max(w,h), Math.sqrt(3200000 / (w*h)))
+    const canvas = document.createElement('canvas')
+    const width = canvas.width = Math.max(1, Math.floor(w*scale))
+    const height = canvas.height = Math.max(1, Math.floor(h*scale))
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0,0,width,height)
+    ctx.drawImage(bitmap,0,0,width,height)
+    const rgba = ctx.getImageData(0,0,width,height).data
+    const body = new Uint8Array(width*height)
+    for (let i=0; i<body.length; i++)
+      body[i] = (77*rgba[4*i]+150*rgba[4*i+1]+29*rgba[4*i+2]) >> 8
+    if (id !== scan) return
+    const response = await fetch('/ocr?width='+width+'&height='+height+'&lang='+encodeURIComponent(lang),
+      {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body, signal:AbortSignal.timeout(40000)})
+    const result = await response.json()
+    if (id !== scan) return
+    if (!response.ok || !result.text) throw Error(result.detail || 'Could not read text.')
+    if (field.value !== before || (before && !confirm('Replace the existing message with the screenshot text?'))) {
+      note.textContent = 'Existing message kept. Upload again to retry.'
+      return
+    }
+    field.value = result.text
+    el('sender').value = ''
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    note.textContent = 'Text extracted. Check links, numbers and spelling, then choose Analyze forward.'
+    field.focus()
+  } catch (error) {
+    if (id === scan) note.textContent = 'OCR failed. ' + (error.message || '') + ' You can paste text instead.'
+  } finally {
+    bitmap?.close()
+  }
+}
+el('shot').onchange = event => {
+  const file = event.target.files[0]
+  event.target.value = ''
+  if (file) readShot(file)
+}
+el('entry').addEventListener('paste', event => {
+  const file = Array.from(event.clipboardData.files).find(f => f.type.startsWith('image/'))
+  if (file) {
+    event.preventDefault()
+    readShot(file)
+  }
+})
 </script>
 </body>
 </html>

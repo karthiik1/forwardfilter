@@ -1,12 +1,15 @@
-"""ForwardFilter single-user local API."""
+"""ForwardFilter local API and session-scoped hosted demo."""
 
+import hashlib
 import os
+import re
+import secrets
 import sqlite3
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -46,20 +49,62 @@ class Link(Input):
 
 
 def create_app(path=None):
-    db = Tracker(path or os.getenv("FORWARDFILTER_DB", "forwardfilter.sqlite3"))
+    path = Path(path or os.getenv("FORWARDFILTER_DB", "forwardfilter.sqlite3"))
+    host = (
+        os.getenv("FORWARDFILTER_HOST") or os.getenv("RENDER_EXTERNAL_HOSTNAME") or ""
+    ).lower()
+    allowed = ["localhost", "127.0.0.1"]
+    if host:
+        if not re.fullmatch(r"[a-z0-9.-]+", host):
+            raise ValueError("Expected one hostname without a scheme, port or wildcard")
+        allowed.append(host)
     api = FastAPI(title="ForwardFilter")
-    api.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
-    )
+    api.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
+
+    cookie = "__Host-forwardfilter"
+
+    def tracker(request: Request):
+        if not host:
+            return Tracker(path)
+        token = request.cookies.get(cookie, "")
+        if not re.fullmatch(r"[0-9a-f]{64}", token):
+            raise HTTPException(
+                403, "Open the demo homepage with cookies enabled first."
+            )
+        # Avoid using a raw cookie as a filename or storing the bearer token.
+        key = hashlib.sha256(token.encode()).hexdigest()
+        session_path = path.with_name(f"{path.stem}-{key}.sqlite3")
+        # A visit alone should not create a permanent file.
+        if request.method != "POST" and not session_path.exists():
+            return Tracker(":memory:")
+        return Tracker(session_path)
 
     @api.get("/", include_in_schema=False)
-    def home():
-        return FileResponse(
-            Path(__file__).with_name("index.html"),
+    def home(request: Request):
+        page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+        if host:
+            page = page.replace("Local workspace", "Hosted demo · Temporary tracker")
+            page = page.replace(
+                "Analysis runs locally.",
+                "Use synthetic data only. Analysis runs on the server.",
+            )
+            page = page.replace("<details>", "<details hidden>")
+        response = HTMLResponse(
+            page,
             headers={
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
             },
         )
+        if host and not re.fullmatch(r"[0-9a-f]{64}", request.cookies.get(cookie, "")):
+            response.set_cookie(
+                cookie,
+                secrets.token_hex(32),
+                secure=True,
+                httponly=True,
+                samesite="strict",
+            )
+        return response
 
     @api.get("/health")
     def health():
@@ -71,10 +116,12 @@ def create_app(path=None):
 
     @api.post("/metadata")
     async def metadata(body: Link):
+        if host:
+            raise HTTPException(403, "URL previews are available locally only.")
         return await preview(body.url)
 
     @api.post("/tracker", status_code=201)
-    def save(body: Forward):
+    def save(body: Forward, db: Annotated[Tracker, Depends(tracker)]):
         try:
             return db.save(body.analyze())
         except sqlite3.IntegrityError:
@@ -87,16 +134,16 @@ def create_app(path=None):
             ) from None
 
     @api.get("/tracker")
-    def jobs():
+    def jobs(db: Annotated[Tracker, Depends(tracker)]):
         return db.jobs()
 
     @api.delete("/tracker/{job_id}", status_code=204)
-    def delete(job_id: int):
+    def delete(job_id: int, db: Annotated[Tracker, Depends(tracker)]):
         if not 0 < job_id < 2**63 or not db.delete(job_id):
             raise HTTPException(404, "Job not found.")
 
     @api.get("/tracker.csv")
-    def csv_download():
+    def csv_download(db: Annotated[Tracker, Depends(tracker)]):
         return Response(
             export(db.jobs()),
             media_type="text/csv",
@@ -104,7 +151,9 @@ def create_app(path=None):
         )
 
     @api.get("/digest")
-    def digest(days: int = Query(7, ge=0, le=365)):
+    def digest(
+        db: Annotated[Tracker, Depends(tracker)], days: int = Query(7, ge=0, le=365)
+    ):
         return db.digest(days)
 
     return api

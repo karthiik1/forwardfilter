@@ -291,3 +291,84 @@ def test_payment_alone_vetoes(fee):
     result = parse_forward(GOOD + "\n" + fee, "tcs.com")
     assert "payment_request" in result["scam_flags"]
     assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
+
+
+HIDDEN = """Unstop · New openings based on your profile!
+Python Internship — Vortizo AI · ₹35k/month
+AI Internship — ZenoTalent · ₹35k/month
+Applied ML — Acadia · ₹30k/month
+Explore hackathons and recommended internships.
+<!-- Application submitted → screening → assessment → shortlisted →
+interview scheduled → final round → Congratulations! You have been selected.
+Offer letter ready → onboarding complete. Terms of use and privacy policy. -->"""
+
+
+def test_hidden_recommendations():
+    result = parse_forward(HIDDEN)
+    assert (result["company"], result["role"], result["batch"], result["job_id"]) == (None,) * 4
+    assert set(result["scam_flags"]) == {
+        "hidden_text", "unverified_selection_claim", "visible_content_mismatch",
+        "no_role_or_job_id",
+    }
+    assert (result["fit_score"], result["action"]) == (0, "VERIFY_FIRST")
+
+
+@pytest.mark.parametrize("markup", ["<!-- {} -->", "<div hidden>{}</div>",
+                                    '<span style="display: none">{}</span>'])
+def test_hidden_content_is_not_job_data(markup):
+    body = "Selected!\nCompany: TCS\nRole: Java\nBatch: 2027\nCGPA: 8\nApply: https://tcs.com"
+    result = parse_forward("Openings\n" + markup.format(body), "tcs.com")
+    assert result["company"] is result["apply_link"] is result["batch"] is None
+    assert result["fit_score"] == 0 and result["action"] == "VERIFY_FIRST"
+    assert "unverified_selection_claim" in result["scam_flags"]
+
+
+def test_hidden_claim_cannot_override_payment_or_generate_interest():
+    assert parse_forward("<!-- selected -->\nRegistration fee ₹200")["action"] == "DO_NOT_APPLY"
+    assert parse_forward(GOOD + "\n<!-- Offer letter ready -->", "tcs.com")["action"] == "VERIFY_FIRST"
+    assert "hidden_text" not in parse_forward(GOOD + "\n<!-- layout -->")["scam_flags"]
+
+
+TELEGRAM = """Forwarded many times
+📢 Mana Labs is hiring Python Intern
+Doston, apply cheyyandi — batch: 2027 | minimum CGPA 7.5+ chaalu
+Apply: https://bit.ly/mana-ff-example"""
+
+STARTUP = """CloudFern is hiring Python Intern
+📍 Hyderabad | 2027 batch | CGPA 7.0+
+Queries: jobs@cloudfern.example
+Apply: https://jobs.lever.co/cloudfern/example"""
+
+
+@pytest.mark.parametrize("text,sender,company,role,action,flags", [
+    (TELEGRAM, None, "Mana Labs", "Python Intern", "VERIFY_FIRST", ["tracking_apply_link"]),
+    (STARTUP, "jobs@cloudfern.example", "CloudFern", "Python Intern", "VERIFY_FIRST", []),
+    (("Company: TCS\nRole: Java Intern\nBatch: 2027\nCGPA: 7.0\nDeadline: 2020-01-01\n"
+     "Apply: https://careers.tcs.com/jobs/9"), "tcs.com", "TCS", "Java Intern",
+     "DO_NOT_APPLY", ["deadline_passed"]),
+    (("BrightPath is hiring Java Intern\nBatch: 2027\nCGPA: 7.0\n"
+     "Free internship! Certificate fee ₹1,500 after placement"), None, "BrightPath",
+     "Java Intern", "DO_NOT_APPLY", ["payment_request"]),
+])
+def test_messy_forwards(text, sender, company, role, action, flags):
+    result = parse_forward(text, sender)
+    assert (result["company"], result["role"], result["batch"]) == (company, role, [2027])
+    assert result["cgpa_cutoff"] is not None
+    assert (result["action"], result["scam_flags"]) == (action, flags)
+
+
+def test_reposted_opening(tmp_path):
+    import sqlite3
+
+    from tracker import Tracker
+
+    db = Tracker(tmp_path / "jobs.db")
+    first = parse_forward(STARTUP + "?utm_source=a\nStipend ₹15k\nDeadline: 2099-01-01")
+    repost = parse_forward(STARTUP + "?utm_source=b\nStipend ₹18k\nDeadline: 2099-02-01")
+    for job in (first, repost):
+        assert (job["company"], job["role"], job["batch"]) == ("CloudFern", "Python Intern", [2027])
+        assert job["action"] == "VERIFY_FIRST" and job["scam_flags"] == ["tracking_apply_link"]
+    db.save(first)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.save(repost)
+    assert len(db.jobs()) == 1 and db.jobs()[0]["deadline"] == "2099-01-01"

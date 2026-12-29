@@ -178,3 +178,40 @@ def test_job_id_without_role_does_not_trigger_missing_both():
     result = parse_forward("Company: TCS\nJob ID: ABC-123", "tcs.com")
     assert "no_role_or_job_id" not in result["scam_flags"]
     assert result["action"] == "VERIFY_FIRST"
+
+
+@pytest.mark.parametrize("host,flags,action", [
+    ("Careers.TCS.com", [], "CONSIDER_APPLY"),
+    ("careers.tcs.com.evil.example", ["apply_domain_mismatch"], "VERIFY_FIRST"),
+    ("careers.tcs.com@jobs.example", ["apply_domain_mismatch"], "VERIFY_FIRST"),
+])
+def test_apply_host_independent_of_sender(host, flags, action):
+    url = f"https://{host}/careers/job/IN-123?country=IN"
+    result = parse_forward(GOOD.replace("https://careers.tcs.com/jobs/123", url), "tcs.com")
+    assert result["apply_link"] == url
+    assert result["official_domain_match"] is True
+    assert result["scam_flags"] == flags
+    assert result["action"] == action
+
+
+def test_fake_fee_link_veto():
+    text = GOOD.replace("careers.tcs.com", "fake-tcs.example")
+    result = parse_forward(text + "Pay a registration fee of ₹500.", "tcs.com")
+    assert result["scam_flags"] == ["fee_pressure", "apply_domain_mismatch"]
+    assert (result["fit_score"], result["action"]) == (0, "DO_NOT_APPLY")
+
+
+@pytest.mark.parametrize("batch,cgpa,skills,status,score,action", [
+    (2026, 9.1, ("Java",), "INELIGIBLE", 0, "DO_NOT_APPLY"),
+    (2027, 7.9, ("Java",), "INELIGIBLE", 0, "DO_NOT_APPLY"),
+    (2027, 9.1, ("Rust",), "ELIGIBLE", 60, "VERIFY_FIRST"),
+    (None, None, (), "UNKNOWN", 0, "VERIFY_FIRST"),
+    (None, 9.1, ("Java",), "UNKNOWN", 70, "VERIFY_FIRST"),
+])
+def test_same_forward_different_profile(batch, cgpa, skills, status, score, action):
+    from parser import Profile
+
+    result = parse_forward(GOOD, "tcs.com", profile=Profile(batch, cgpa, skills))
+    assert (result["eligibility"], result["fit_score"], result["action"]) == (
+        status, score, action)
+    assert parse_forward(GOOD, "tcs.com")["fit_score"] == 100

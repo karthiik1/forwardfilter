@@ -1,55 +1,83 @@
-# Codex Evidence Pack — ForwardFilter
+# ForwardFilter evidence pack
 
-Project: ForwardFilter — WhatsApp/Telegram job-forward cleaner
-Repo: https://github.com/karthiik1/forwardfilter | Live: TBD | Release: TBD
-Builder: Kumar Karthik Malla
+Builder — Kumar Karthik Malla
+[Repository](https://github.com/karthiik1/forwardfilter) · [Parser PR](https://github.com/karthiik1/forwardfilter/pull/1) · [API and UI PR](https://github.com/karthiik1/forwardfilter/pull/2) · [CI runs](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
 
-## Summary for judges
-Paste a job forward or URL; ForwardFilter parses it, dedupes it, checks eligibility, flags scam/ineligible/duplicate with reasons, and gives a fit score plus tracker entry. Demo flow: paste a real forward, see flags and fit score, decide in seconds instead of applying blindly. See README.md and PLAN.md.
+## Status on 29 December 2026
 
-## Stage evidence
+The local app reviews a pasted forward and optional profile, flags suspicious patterns and saves selected results. The shipping branch adds a free-service deployment configuration and two demo cases. A live URL, release tag, visual screenshots and measured uptime are still unverified. All scores below are software outputs. No application or event entry was sent.
 
-### Stage 1 — Understand (2026-12-29)
-- Goal: prove the pain is real and define MVP scope from real forwards.
-- Codex capability used: explain/summarize messy forwards, cluster pain points, draft problem diary and golden-test expectations.
-- Model + reasoning effort + why: Medium — planning/synthesis of real samples, not architecture or hard debug; High not justified yet.
-- Prompt summary: turn a real suspicious shortlist mail into Sample #1 with red flags and the exact structured output ForwardFilter should return; lock MVP in/out scope.
-- Output / decision taken: Sample #1 logged in evidence/01-understand.md (fit_score 0, DO_NOT_APPLY); PLAN.md scope frozen; target 20 real samples in week 1.
-- Human judgment: problem choice and scope cuts kept human; no auto-apply, no scraping.
-- Proof: evidence/01-understand.md, PLAN.md, commit history in this repo.
+## Eight lifecycle stages
 
-### Stage 2 — Plan
-- Goal: architecture diagram, data model, API contract, AGENTS.md. Status: AGENTS.md and PLAN.md drafted Day 1; diagram/API contract next.
+The model names below follow the historical log and the owner's session labels. “Astra” means the owner-reported GPT-6.3 Astra / Medium setting for parser review and Step 2. This shipping pass uses Codex (GPT-6 family). Its precise variant and effort selector are not independently visible. For shipping, effort labels describe the level of review applied to the task. No model switch is claimed.
 
-### Stage 3 — Build
-- Goal: parser, eligibility engine, API, UI in small commits/PRs. Status: parser v1 implemented test-first on the feature branch — see entry below. API/UI remain pending.
+### 1. Understand
 
-### Stage 4 — Test
-- Goal: golden tests on 20 forwards, eligibility edge cases, API tests. Status: 19 parser tests passed; 1 redacted real-sample reconstruction plus synthetic fixtures. The 20-real-forward target and API tests remain pending.
+**Model and effort** — Codex planning session, variant unrecorded, Medium for grouping the risks in a real forwarded message.
 
-### Stage 5 — Review
-- Goal: PR review, security pass (SSRF on URL fetch, input sanitization), refactor. Status: pending first code PR.
+The builder identified repeated listings, buried cutoffs and misleading shortlist language. Codex summarized the redacted TATA case and extracted a regression contract. [Problem diary](evidence/01-understand.md) records one real reconstruction out of the planned twenty. Additional examples are synthetic. No population accuracy estimate is justified.
 
-### Stage 6 — Document
-- Goal: README, demo, this evidence pack. Status: Day 1 README/PLAN/evidence started.
+### 2. Plan
 
-### Stage 7 — Ship
-- Goal: live URL, release tag v1.0. Status: pending.
+**Model and effort** — Codex planning session, Medium for defining scope. Codex GPT-6 family, deeper architecture review for the transition from one local user to multiple hosted sessions.
 
-### Stage 8 — Automate
-- Goal: GitHub Actions CI, nightly deadline digest, stale-job cleanup. Status: pending.
+[PLAN.md](PLAN.md) and [AGENTS.md](AGENTS.md) set boundaries. The shipped design uses FastAPI, plain HTML and JavaScript and SQLite. The [README](README.md#architecture) records the implemented architecture and route contracts. Hosting research checked Render, Railway and Hugging Face documentation. Render was selected for the free Docker option and hostname environment variable.
 
-For each stage as work lands, record: goal, Codex capability, model + effort + why, prompt summary, output/decision, human judgment, and proof links (commit/PR/test/Actions).
+### 3. Build
 
-## Model & effort log
-| Date | Stage | Model | Effort | Why this effort | Result | Link |
-|---|---|---|---|---|---|---|
-| 2026-12-29 | 1 Understand / planning | Codex (planning session) | Medium | Synthesis of real sample + scope lock; not architecture/hard debug | PLAN.md, Sample #1 golden case, MVP frozen | evidence/01-understand.md |
+**Model and effort** — GPT-6.2 Sol, Medium for deterministic parsing. Astra, Medium for the API, SQLite and UI. Codex GPT-6 family, Medium for integrating the demo and container entry point.
 
-| 2026-12-29 | 3 Build / 4 Test — MVP step 1 | GPT-6.2 Sol | Medium | Normal parser implementation, test-first verification and review; no architecture, hard debugging or security design requiring High; not Instant | 19 pytest cases passed; Ruff clean | [Tests](https://github.com/karthiik1/forwardfilter/commit/957dd62db16ec4cd5bd0b478ba78e8495b9934bd), [Parser](https://github.com/karthiik1/forwardfilter/commit/dc266a0) |
+Git and the GitHub editor preserved separate test and implementation changes. PR #1 merged at ce02b29 and PR #2 at b75c80e. The shipping branch starts at b75c80e. It adds two labelled sample buttons in [index.html](index.html), exact host configuration in [app.py](app.py), and isolated temporary files for hosted demo sessions.
 
-## Metrics
-Tests: 47 passed (parser and API), one dependency warning | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
+### 4. Test
+
+**Model and effort** — Sol and Astra, Medium for golden and endpoint tests. Codex GPT-6 family, Medium for regression and integration testing.
+
+The suite grew from 19 parser tests to 28, then 47 with API tests. Four new cases in [tests/test_ship.py](tests/test_ship.py) initially failed. They cover local defaults and wildcard rejection, two deployment variable choices with separate visitor sessions, and both sample labels. Python, pytest, HTTPX, AnyIO and Ruff exercised the branch. Node ran the page script with a simulated DOM against Uvicorn. The official-looking sample scored 100. The reconstructed TATA case returned 0, DO_NOT_APPLY and six flags. A simulated DOM cannot establish visual fidelity.
+
+### 5. Review
+
+**Model and effort** — Astra, Medium for regression review. Codex GPT-6 family, extra review of host validation, session separation and demo privacy because a shared tracker would expose other visitors' entries.
+
+Muse's independent checks, as reported by the owner, reproduced the initial import failure and later confirmed 47 tests, clean lint, TATA zero, an Amazon profile change from 100 to zero and save/duplicate responses 201/409. The shipping tests check that one HTTPS session cannot list, export or delete another session's saved row. Random cookie values select separate SQLite files. Public metadata requests are disabled. The hosted service has no account recovery or per-user quotas. Files may persist after cookies disappear and until the ephemeral disk resets. Use fictional data only.
+
+### 6. Document
+
+**Model and effort** — Codex GPT-6 family, Low for routine Markdown and Medium for checking setup instructions against source and provider documentation.
+
+The [README](README.md) includes local commands, a demo walkthrough, architecture diagram, API routes, exact free-service setup, privacy boundaries and an explicit screenshot placeholder. GitHub connector reads checked the repository tree and file hashes after editor commits. No screenshots or live links were fabricated.
+
+### 7. Ship
+
+**Model and effort** — Codex GPT-6 family, Medium for the Dockerfile and Blueprint, with focused review of public binding and trusted host behavior.
+
+[Dockerfile](Dockerfile) uses a non-root user and an explicit runtime file list. [render.yaml](render.yaml) selects one free web service. Python parsed both YAML configurations and ran the actual Dockerfile startup command outside Docker with PORT=8357. A simulated Render hostname returned HTTP 200 and an unrelated host returned 400. Docker was unavailable, so the image build and Render deployment remain unverified. No paid resources, account changes or card details were used. See [Render Docker hosting](https://render.com/hosting/docker), [environment variables](https://render.com/docs/environment-variables) and [free storage limits](https://render.com/docs/free).
+
+### 8. Automate
+
+**Model and effort** — Codex GPT-6 family, Medium to check repeatability on a fresh hosted runner.
+
+[CI](.github/workflows/ci.yml) runs on pushes and pull requests with read-only repository permission and a ten-minute timeout. It installs requirements on Python 3.12, runs plain pytest and checks the whole repository with Ruff. GitHub Actions recorded the [expected test-first failure](https://github.com/karthiik1/forwardfilter/actions/runs/52499634666) and the [passing implementation](https://github.com/karthiik1/forwardfilter/actions/runs/52499844518). The deadline digest remains an on-demand endpoint. There is no scheduled messaging, automatic job application or stale-row deletion.
+
+## Shipping verification
+
+The GitHub connector read the merge, commits, trees, blob hashes, workflow jobs and PR state. Branch creation returned HTTP 403, so the Browser plugin handled authenticated GitHub edits. Shell, Git and the staged Python environment provided a local shallow mirror with the exact GitHub commit and tree IDs. A separate git clone --no-local was checked for a clean working tree with PYTHONPATH unset. Web searches were limited to hosting and CI documentation. No Discord outreach was needed.
+
+Clean clone at [c530a72](https://github.com/karthiik1/forwardfilter/commit/c530a72693c020112ba3fedcf0f29c8a265a1f23), Python 3.12.16, pytest 9.2.0, Ruff 0.17.8. [Hosted CI passed](https://github.com/karthiik1/forwardfilter/actions/runs/52500090383).
+
+```text
+$ pytest -q
+...................................................                      [100%]
+51 passed, 1 warning in 1.38s
+$ ruff check .
+All checks passed!
+```
+
+AnyIO's pytest plugin uses the deprecated CallSpec2 alias. The local warning remains visible. The final PR description records the rerun after this documentation change.
+
+## Historical implementation notes
+
+These entries describe the state and limitations at each earlier checkpoint.
 
 ## Failures & fixes
 - AGENTS.md was first committed nested as AGENTS.md/AGENTS.md via the web editor path handling; corrected to root AGENTS.md and nested copy removed (see commit history). Lesson: verify file list at repo root after every web-editor commit.

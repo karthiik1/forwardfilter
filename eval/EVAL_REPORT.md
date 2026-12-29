@@ -50,4 +50,11 @@ Capgemini) so lookalike hosts veto; known-company line-prefix parsing;
 security fee ₹899" still flags; `known_company_form_only` veto with unknown
 startup form staying VERIFY_FIRST. Golden tests: `tests/test_eval_tuning.py`.
 95 tests pass, Ruff clean. This set is now a regression set, not held-out proof.
-Live rerun pending redeploy.
+
+**Live regression check · 29 December 2026**
+
+[v1.0 release](https://github.com/karthiik1/forwardfilter/releases/tag/v1.0) · [PR #9](https://github.com/karthiik1/forwardfilter/pull/9) · [51eacc5](https://github.com/karthiik1/forwardfilter/commit/51eacc5ad79e86c8aa42a29a0ad9e34d08130447) · [Main CI](https://github.com/karthiik1/forwardfilter/actions/runs/52563248021)
+
+The same 50 labeled forwards went to `POST /analyze` before and after deployment. Accuracy rose from **86% (43/50, FP 0, FN 7)** to **100% (50/50, FP 0, FN 0)**. All 50 returned decisions in each run. The check counts DO_NOT_APPLY as blocked and VERIFY_FIRST as unblocked. These examples guided tuning, so the result cannot predict accuracy on new messages.
+
+Reject incomplete runs. The supplied runner can count a missing action as unblocked. Check every results.json row for a valid action before using the summary. The live rerun enforced this check separately.

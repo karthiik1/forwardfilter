@@ -1,11 +1,91 @@
 # ForwardFilter evidence pack
 
-Builder — Kumar Karthik Malla
-[Repository](https://github.com/karthiik1/forwardfilter) · [Parser PR](https://github.com/karthiik1/forwardfilter/pull/1) · [API and UI PR](https://github.com/karthiik1/forwardfilter/pull/2) · [CI runs](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
+**Kumar Karthik Malla** · [Live demo](https://forwardfilter.onrender.com/) · [60-second walkthrough](README.md#60-second-demo) · [CI history](https://github.com/karthiik1/forwardfilter/actions/workflows/ci.yml)
 
-## Status on 29 December 2026
+## Release evidence · 29 December 2026
 
-The local app reviews a pasted forward and optional profile, flags suspicious patterns and saves selected results. The shipping branch adds a free-service deployment configuration and two demo cases. A live URL, release tag, visual screenshots and measured uptime are still unverified. All scores below are software outputs. No application or event entry was sent.
+**87/87 tests passed**, Ruff clean on PR #7 and its main merge. The deployed runtime is [131f908](https://github.com/karthiik1/forwardfilter/commit/131f908252b25848c1ceeb3866fffa0c49bede1f). The evidence and scheduling branch changes no application code. Its [PR lookup](https://github.com/karthiik1/forwardfilter/pulls?q=is%3Apr+head%3Adocs%2Fjudging-evidence) and CI history provide the final review trail without predicting a merge SHA.
+
+| PR | Merge | Output |
+|---|---|---|
+| [#1](https://github.com/karthiik1/forwardfilter/pull/1) | [ce02b29](https://github.com/karthiik1/forwardfilter/commit/ce02b2901a59ff1f21146c69966afb414cfb3bc7) | Offline parser and golden contracts |
+| [#2](https://github.com/karthiik1/forwardfilter/pull/2) | [b75c80e](https://github.com/karthiik1/forwardfilter/commit/b75c80e98b56de7430e8d2a56216ef36e7f68554) | FastAPI, SQLite and UI |
+| [#3](https://github.com/karthiik1/forwardfilter/pull/3) | [c85d54b](https://github.com/karthiik1/forwardfilter/commit/c85d54bd83ad009c760148553076e376f033b277) | CI and Render setup |
+| [#4](https://github.com/karthiik1/forwardfilter/pull/4) | [622bae2](https://github.com/karthiik1/forwardfilter/commit/622bae285913c6366f2fd3d5d1fb82a4faa5c949) | Background link evidence |
+| [#5](https://github.com/karthiik1/forwardfilter/pull/5) | [6615e74](https://github.com/karthiik1/forwardfilter/commit/6615e743ecf677b2e9683b417a495566da991061) | Hiring headers and refundable fees |
+| [#6](https://github.com/karthiik1/forwardfilter/pull/6) | [78f44e3](https://github.com/karthiik1/forwardfilter/commit/78f44e3ae9dc3c65f7003c1be7065d52e618103c) | Retry, JSON errors and verdict UI |
+| [#7](https://github.com/karthiik1/forwardfilter/pull/7) | [131f908](https://github.com/karthiik1/forwardfilter/commit/131f908252b25848c1ceeb3866fffa0c49bede1f) | Concealed selection and messy forwards |
+
+### Lifecycle and model discipline
+
+Earlier goals, prompt summaries and decisions below are reconstructed from the [diary](evidence/01-understand.md), [plan](PLAN.md), PRs and dated notes. They are not transcripts. The release entries reflect this session. The active model identifies as Codex in the GPT-6 family. Exact variant and reasoning effort are unavailable to verify or change. The effort column distinguishes requested settings from historical reports. No runtime switch, token savings or High run is claimed.
+
+| Stage | Goal and prompt summary | Codex capability and output | Model, effort and reason | Judgment and proof |
+|---|---|---|---|---|
+| Understand | Identify why job forwards waste applications | Read the diary and map the redacted TATA shortlist to risk signals | Early model unrecorded, historical Medium for grouping ambiguous claims | Builder supplied one real example. No population accuracy claim. [Diary](evidence/01-understand.md) |
+| Plan | Keep the workflow paste-first and testable | Compare scope with implemented API and storage, define acceptance cases | Early model unrecorded, historical Medium for scope. GPT-6 family for release review, Medium requested to separate three PRs | No inbox access or automatic applications. Daily outgoing alerts were cut. [Plan](PLAN.md) and [rules](AGENTS.md) |
+| Build | Parse offers, compare page evidence, recover from a sleeping server | Python and JavaScript edits, GitHub editor commits, two bounded retries and concealed-claim filtering | Sol and Astra Medium historically reported. GPT-6 family, Astra Medium requested for deterministic cross-file changes | Karthik requested visible payment amounts and a manual-verification outcome for reachable forms. No retries of tracker writes. [Parser](parser.py) and [UI](index.html) |
+| Test | Reproduce failures before changing rules | Pytest, HTTPX, Node simulated failures, SQLite fixtures and Chrome checks. 73 → 77 → 87 | GPT-6 family, Medium requested for regression coverage across browser and server | Keep failures observable. Simulated proxy timeouts are separate from real Render clicks. [API tests](tests/test_api.py) and [goldens](tests/test_parser.py) |
+| Review | Check false positives and changes to vetoes | Read diffs, compare pushed files to tested copies and check a 390 px viewport | GPT-6 family, Medium requested to trace scoring and link verdicts | A repost with a UTM query still warrants a tracking warning. A mismatched form title alone does not veto. [PR #7](https://github.com/karthiik1/forwardfilter/pull/7) |
+| Document | Make results reproducible in one minute | Markdown, Mermaid, live screenshot capture and GIF assembly | GPT-6 family, Low requested for routine writing, Medium requested for proof checks | Label synthetic and reported cases. Use captured results without claiming a recorded click-through. [Assets](docs/assets) |
+| Ship | Verify the merged code on the public service | GitHub PR and CI reads, signed-in browser merge, Render deployment logs and live UI | GPT-6 family, Medium requested to match commit, deployment and behavior | Manual deploys remain intentional. Karthik retains release and submission approval. [Blueprint](render.yaml) and [live app](https://forwardfilter.onrender.com/) |
+| Automate | Catch regressions and dry-run deadlines | Read Actions logs and configure weekly checks using temporary SQLite data | GPT-6 family, Low requested for YAML, Medium requested for testing boundaries | No credentials in checkout, no live tracker access, no outgoing reminders or deletion. [CI workflow](.github/workflows/ci.yml) |
+
+### Release runs
+
+| Change | Local | PR CI | Main CI | Render proof |
+|---|---|---|---|---|
+| #6 | 77 passed in 2.10s | [77 in 1.16s](https://github.com/karthiik1/forwardfilter/actions/runs/52539944141) | [77 in 1.25s](https://github.com/karthiik1/forwardfilter/actions/runs/52540063351) | `dep-dcps3p6k1f9s73fou56g` checked out 78f44e3. First Analyze click completed and both cases below matched. |
+| #7 | 87 passed in 1.61s | [87 in 1.12s](https://github.com/karthiik1/forwardfilter/actions/runs/52540701011) | [87 in 0.87s](https://github.com/karthiik1/forwardfilter/actions/runs/52540816157) | `dep-dcps5k6q1p3s73c5lr7g` checked out 131f908. Hidden, Telegram, Microsoft and startup checked after the service went live. |
+
+Ruff passed for all six runs. The scheduled check runs Mondays at 04:17 UTC with read-only content access, a ten-minute timeout and no deployment step. The digest dry run passed locally (1 test in 0.48s). It checks yesterday, today, day 7, day 8 and an unparseable date. A scheduled GitHub run has not yet been observed.
+
+### Live results
+
+Profile throughout was 2027, 8.75, Python and Java, blank sender field. The Gmail warning comes from the contact line. [All 14 additional UI checks](README.md#fourteen-live-checks) are newly executed browser cases, not an assumed historical manual pack. [Five messy fixtures and prior behavior](README.md#forward-regressions) separate mocked or offline tests from remote results.
+
+| Case | Company | Fit and action | Exact warnings | Link evidence |
+|---|---|---|---|---|
+| [Microsoft](docs/assets/scam.svg) | Microsoft | 0 DO_NOT_APPLY | non_official_sender, salary_bait, urgency_pressure, payment_request (₹999), apply_domain_mismatch, lookalike_domain, conflicting_links, link_dead | dead, DNS failure with no HTTP status |
+| Original form on #5 | NexaAI Labs | 0 DO_NOT_APPLY | non_official_sender, form_only_link, link_dead | dead, 404 |
+| [Public sample form](docs/assets/startup.svg) | NexaAI Labs | 100 VERIFY_FIRST | non_official_sender, form_only_link, link_details_mismatch | form_only, 200, no redirect |
+| [Hidden recommendation](docs/assets/hidden.svg) | None | 0 VERIFY_FIRST | no_role_or_job_id, hidden_text, unverified_selection_claim, visible_content_mismatch, no_apply_link | no_link |
+| Telegram | Mana Labs | 0 DO_NOT_APPLY | tracking_apply_link, link_dead | 404 at the synthetic short URL. Offline result was VERIFY_FIRST. |
+
+The old preview refused redirects and did not compare job details. The verifier now reports each HTTP hop, destination classification and page matches. The reachable public form was used only as a link target. [Mobile capture](docs/assets/mobile.svg) shows the full evidence at a 390 px viewport. The document measured 375 CSS pixels wide with the scrollbar, without page-level horizontal overflow.
+
+### Fourteen live checks
+
+These are new browser-driven checks on 29 December 2026, not a reconstruction of an unavailable 14-case manual log. Profile for every row was 2027, 8.75, Python and Java. Start with DemoCo, Python Intern, batch 2027 and CGPA 7.0 on separate labelled lines. Change just the indicated field unless a replacement message is specified. No URLs were supplied, so every result includes `no_apply_link` and has verdict `no_link`. The table gives the UI banner and any additional flags. INELIGIBLE is the eligibility banner over a DO_NOT_APPLY action.
+
+| # | Input or change | Score | Banner | Additional flags |
+|---|---|---:|---|---|
+| 1 | Base message | 100 | VERIFY_FIRST | — |
+| 2 | Batch 2026 | 0 | INELIGIBLE | — |
+| 3 | CGPA 9.0 | 0 | INELIGIBLE | — |
+| 4 | DemoCo, Java Intern, no eligibility fields | 40 | VERIFY_FIRST | — |
+| 5 | Omit role | 60 | VERIFY_FIRST | no_role_or_job_id |
+| 6 | Rust Intern | 60 | VERIFY_FIRST | — |
+| 7 | Apply within 2 hours | 100 | VERIFY_FIRST | urgency_pressure |
+| 8 | Salary 45 LPA | 100 | VERIFY_FIRST | salary_bait |
+| 9 | Deadline 2020-01-01 | 0 | DO_NOT_APPLY | deadline_passed |
+| 10 | No registration fee required | 100 | VERIFY_FIRST | — |
+| 11 | Security deposit ₹500 | 0 | DO_NOT_APPLY | payment_request |
+| 12 | Gmail contact | 100 | VERIFY_FIRST | non_official_sender |
+| 13 | TATA shortlist reconstruction without URL, foundjobs.in sender | 0 | DO_NOT_APPLY | non_official_sender, no_role_or_job_id, generic_greeting, salary_bait, profile_completion_pressure |
+| 14 | 🚀 TCS is hiring Java Intern, 🎓 Batch 2027, CGPA 8.0 | 100 | VERIFY_FIRST | — |
+
+### Failures, corrections and limits
+
+- Four new tests failed on the prior code. Proxy HTML reached the JSON parser, validation returned a raw structure and server failures could be plain text. Node now simulates HTML, 502, 503, 504 and aborts. Analysis retries after 1.2 and 2.4 seconds, with a 15-second timeout per attempt. The successful live first click does not demonstrate a forced cold start.
+- Eight of the ten new Step B checks initially failed. Seven identified code gaps. The remaining fixture incorrectly expected no tracking flag on a UTM link. The assertion was corrected and both dedupe constraints retained.
+- Concealed content is removed before extracting profile matches and links. The parser recognizes common hidden blocks and comments, not full browser rendering. A sentence in a comment is not evidence that a candidate was selected.
+- The GitHub connector denied writes. Browser commits were checked against the remote tree. Render automatic deploys are disabled. The tracker saves offline analysis rather than a persistent record of the live check.
+- Codex did not validate the underlying jobs, fill a Google Form, collect credentials, send messages, submit to GFG, create a release tag or establish statistical accuracy. Muse's earlier manual observations remain attributed below.
+
+## Historical record through PR #3
+
+The following checkpoint predates the live deployment. Current results and proof are above.
 
 ## Eight lifecycle stages
 

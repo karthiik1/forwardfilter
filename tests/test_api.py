@@ -144,3 +144,42 @@ async def test_metadata(client, monkeypatch):
         "title": "Java & AI",
         "description": "Intern",
     }
+
+
+@pytest.mark.parametrize("status,expected", [(200, 413), (302, 502), (408, 504)])
+async def test_preview_limits(client, monkeypatch, status, expected):
+    import metadata
+
+    async def public(host):
+        return "8.8.8.8"
+
+    class Response:
+        content_type = "text/html"
+        headers = {}
+
+        async def __aenter__(self):
+            if status == 408:
+                raise TimeoutError
+            self.status = status
+            self.content = self
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def iter_chunked(self, size):
+            for _ in range(metadata.LIMIT // size + 1):
+                yield b"x" * size
+
+    def get(session, url, **options):
+        assert url.host == "8.8.8.8"
+        assert (
+            options["server_hostname"] == options["headers"]["Host"] == "jobs.example"
+        )
+        assert options["allow_redirects"] is False
+        return Response()
+
+    monkeypatch.setattr(metadata, "public_ip", public)
+    monkeypatch.setattr(metadata.aiohttp.ClientSession, "get", get)
+    result = await client.post("/metadata", json={"url": "https://jobs.example/open"})
+    assert result.status_code == expected

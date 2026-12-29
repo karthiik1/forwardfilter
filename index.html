@@ -60,7 +60,13 @@ footer{padding:0 0 40px;color:var(--muted);font-size:13px}
 <div class="grid">
 <section>
 <form id="entry">
-<div class="row"><h2>Job details</h2><button type="button" id="sample">Try an example</button></div>
+<h2>Job details</h2>
+<p>Try a sample with a fictional profile. This replaces all form fields.</p>
+<div class="row" style="justify-content:flex-start">
+<button type="button" id="sample">Official-looking sample</button>
+<button type="button" id="scam">Scam sample</button>
+</div>
+<output id="exampleLabel" aria-live="polite"></output>
 <label>Forwarded message<textarea id="text" required maxlength="12000" placeholder="Paste the original message or a job URL here…"></textarea></label>
 <label>Sender email or domain (optional)<input id="sender" maxlength="320" placeholder="recruitment@example.com"></label>
 <div class="fields">
@@ -117,7 +123,10 @@ function invalidate() {
   el('flags').replaceChildren()
   el('facts').textContent = 'Analyze the current message and profile to see a fresh result.'
 }
-el('entry').oninput = invalidate
+el('entry').oninput = () => {
+  invalidate()
+  el('exampleLabel').textContent = ''
+}
 el('sample').onclick = () => {
   el('text').value = 'Company: TCS\nRole: Java Intern\nBatch: 2027\nMinimum CGPA: 8.5\nDeadline: 15 January 2027\nApply: https://careers.tcs.com/jobs/123'
   el('sender').value = 'careers.tcs.com'
@@ -125,6 +134,16 @@ el('sample').onclick = () => {
   el('cgpa').value = '9'
   el('skills').value = 'Java, SQL'
   invalidate()
+  el('exampleLabel').textContent = 'Sample only · Synthetic TCS listing, unverified.'
+}
+el('scam').onclick = () => {
+  el('text').value = 'Dear Candidate,\\nYou have been shortlisted at TATA, up to ₹15.7 LPA. Complete your full profile or HR may cancel.\\nTo Apply Click Here: https://tracking.example/click?id=123'
+  el('sender').value = 'info@foundjobs.in'
+  el('batch').value = '2027'
+  el('cgpa').value = '8.75'
+  el('skills').value = 'Python, Java'
+  invalidate()
+  el('exampleLabel').textContent = 'Sample only · Suspicious TATA claim, reconstructed with a fictional link.'
 }
 el('entry').onsubmit = async event => {
   event.preventDefault()

@@ -49,7 +49,7 @@ For each stage as work lands, record: goal, Codex capability, model + effort + w
 | 2026-12-29 | 3 Build / 4 Test — MVP step 1 | GPT-6.2 Sol | Medium | Normal parser implementation, test-first verification and review; no architecture, hard debugging or security design requiring High; not Instant | 19 pytest cases passed; Ruff clean | [Tests](https://github.com/karthiik1/forwardfilter/commit/957dd62db16ec4cd5bd0b478ba78e8495b9934bd), [Parser](https://github.com/karthiik1/forwardfilter/commit/dc266a0) |
 
 ## Metrics
-Tests: 19 passed (parser only) | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
+Tests: 28 passed (parser only) | Coverage: TBD | Parser accuracy on 20 samples: TBD | Live uptime: TBD
 
 ## Failures & fixes
 - AGENTS.md was first committed nested as AGENTS.md/AGENTS.md via the web editor path handling; corrected to root AGENTS.md and nested copy removed (see commit history). Lesson: verify file list at repo root after every web-editor commit.
@@ -87,3 +87,22 @@ Decisions kept human: problem choice, eligibility rules, scope cuts, final revie
 
 - **Mandatory TATA check:** minimal supplied text returned exactly four flags (non_official_sender, no_role_or_job_id, salary_bait, profile_completion_pressure), fit_score 0, DO_NOT_APPLY. Full diary reconstruction returned six flags (adds generic_greeting and tracking_apply_link).
 - **Proof:** [MVP step 1 branch](https://github.com/karthiik1/forwardfilter/tree/mvp/step-1-parser). No merge into main; review before merging. Remaining stages not started in this task.
+
+## Step 1 review follow-up (2026-12-29)
+
+- **Model and effort.** Codex (GPT-6 family). The owner reported GPT-6.3 Astra / Medium in the UI. The exact variant and effort switch are unavailable to verify here. Standard review for import configuration and docs, with additional adversarial checks for deceptive hosts and cross-profile scoring because both can change the advice.
+- **Tools used.** GitHub connector for PR metadata, file hashes, commit data and directory checks. File and PR writes returned 403. Browser plugin for the signed-in GitHub editor and PR description. GitHub offered automatic commit titles. Workspace shell, Python and an isolated venv using staged dependencies for reproduction, editing and TATA checks. Git for separate local commits, tree comparison and clean clones. pytest for regression tests and Ruff for lint. No Discord outreach or external job URL access.
+- **Reproduction.** Plain pytest -q failed collection with ModuleNotFoundError for parser. Commit 46558b4 configures the pytest root import path. All 19 original tests then passed. The expanded suite at 9b61aee produced 8 failures and 20 passes before the implementation at 6a58d20.
+- **Review decisions.** Nine synthetic cases vary the application URL or profile on the same forward. A mixed-case company host passes the offline comparison. Suffix and userinfo spoofs prompt VERIFY_FIRST even with a matching sender. Fee pressure forces zero. Tracking takes precedence over host mismatch to avoid double counting. A legitimate external recruiting host may also trigger review. No link is authenticated.
+- **Profiles.** Omit the profile keyword for the original defaults. Profile() supplies no facts and yields UNKNOWN, 0, VERIFY_FIRST on the test forward. Alternate batch, CGPA, unrelated skills and partial data exercise independent score changes. The labels describe parser output only.
+- **Verification.** The workspace had no Git remote. A shallow mirror used GitHub's signed commit data and the matching local Git tree. Both the tree and commit IDs matched GitHub. A fresh git clone --no-local at 6a58d201fb04b9899b7d483c59768c96c3d9eb0c had a clean status. Python 3.12.16, pytest 9.2.0, Ruff 0.17.8, PYTHONPATH unset.
+
+  ```text
+  $ pytest -q
+  ............................                                             [100%]
+  28 passed in 0.08s
+  $ ruff check .
+  All checks passed!
+  ```
+
+- **TATA regression.** Direct checks returned 0 DO_NOT_APPLY with four flags for the short text and six for the reconstruction. [PR #1](https://github.com/karthiik1/forwardfilter/pull/1) remains for human review.

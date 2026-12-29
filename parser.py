@@ -21,6 +21,13 @@ _OFFICIAL_DOMAINS = {
     "microsoft": ("microsoft.com",),
     "google": ("google.com",),
     "amazon": ("amazon.com", "amazon.jobs"),
+    "adobe": ("adobe.com",),
+    "zoho": ("zoho.com",),
+    "oracle": ("oracle.com",),
+    "sap": ("sap.com",),
+    "cred": ("cred.club",),
+    "hcl": ("hcltech.com", "hcl.com"),
+    "capgemini": ("capgemini.com",),
 }
 _FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
               "rediffmail.com"}
@@ -81,6 +88,10 @@ def _company(text):
         )
         if match and match.group(1).strip().casefold() not in {"we are", "urgent"}:
             return match.group(1).strip(" .")
+    # "Zoho hiring ..." / "Adobe MTS intern ..." — known company leads the line.
+    first = re.match(r"(?i)^([A-Za-z][\w&.-]*)\b", text.strip())
+    if first and first.group(1).casefold() in _OFFICIAL_DOMAINS:
+        return first.group(1)
     return None
 
 
@@ -187,10 +198,11 @@ def _payment_request(text):
         r"|\b(?:registration|confirmation|application|processing|training|security|interview|course|certificate)"
         r"(?:\s+confirmation)?\s+(?:fees?|charges?|deposit)\b"
         r"(?=.{0,30}(?:₹|rs\.?\s*\d|inr\s*\d|required|mandatory|payable|refundable))"
-        r"|\brefundable\s+(?:\w+\s+){0,2}fees?\b", re.IGNORECASE
+        r"|\brefundable\s+(?:\w+\s+){0,2}fees?\b"
+        r"|\bdeposit\s*(?:of\s*)?(?:₹|rs\.?\s*\d|inr\s*\d)", re.IGNORECASE
     )
     for sentence in re.split(r"[!?\n]|(?<![Rr][Ss])\.(?!\d)", text):
-        if re.search(r"(?i)\b(?:no|zero|never|not)\b.{0,30}\b(?:fees?|pay|payment|charges?)\b",
+        if re.search(r"(?i)\b(?:no|zero|never|not)\s+(?:\w+\s+){0,2}?(?:fees?|pay|payment|charges?)\b",
                      sentence):
             continue
         match = fee.search(sentence)
@@ -354,6 +366,10 @@ def parse_forward(
     if link and (_host(link) in _FORM_HOSTS
                  or (_host(link) == "docs.google.com" and "/forms" in link)):
         flags.append("form_only_link")
+        # Known large company + form-only + non-official sender = impersonation.
+        # Unknown startups keep VERIFY_FIRST (false-positive guard).
+        if (company or "").casefold() in _OFFICIAL_DOMAINS and official is False:
+            flags.append("known_company_form_only")
     others = [u for u in links if u != link]
     if others and any(
         _tracking_link(u) or _lookalike(company, _host(u))
@@ -375,7 +391,8 @@ def parse_forward(
     )
     score = 30 * (batch_ok is True) + 30 * (cgpa_ok is True) + 40 * skill_match
     veto = (eligibility == "INELIGIBLE" or "payment_request" in flags
-            or "lookalike_domain" in flags or "deadline_passed" in flags
+            or "lookalike_domain" in flags or "known_company_form_only" in flags
+            or "deadline_passed" in flags
             or len(flags) >= 4
             or ("non_official_sender" in flags and "profile_completion_pressure" in flags))
     # Count ordinary risk factors first. One concealed claim is not three veto votes.
